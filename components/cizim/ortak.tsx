@@ -5,7 +5,7 @@ import rough from "roughjs";
 import type { Drawable, Options } from "roughjs/bin/core";
 import type { AkisDugumSekli, Aksiyon } from "@/lib/types";
 
-export const EL_YAZISI = "Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', cursive";
+export const EL_YAZISI = "'Astral El Yazisi', Excalifont, Virgil, 'Comic Sans MS', 'Segoe Print', cursive";
 export const gen = rough.generator();
 
 export const PASTEL_DOLGULAR = ["#e7f5ff", "#fff3bf", "#ebfbee", "#fff0f6", "#f3f0ff", "#fff4e6"] as const;
@@ -113,6 +113,7 @@ export function Cizgi({
   p,
   dolgu,
   dolguOpaklik,
+  konturOpaklik,
   kesikli,
   akis,
   kalem = true,
@@ -123,6 +124,7 @@ export function Cizgi({
   p: number;
   dolgu?: string;
   dolguOpaklik?: number;
+  konturOpaklik?: number;
   kesikli?: boolean;
   akis?: Akis;
   kalem?: boolean;
@@ -139,6 +141,7 @@ export function Cizgi({
       fillOpacity={fillOpacity}
       stroke={renk}
       strokeWidth={kalinlik}
+      strokeOpacity={konturOpaklik !== undefined && konturOpaklik < 1 ? konturOpaklik : undefined}
       strokeLinecap="round"
       strokeLinejoin="round"
       pathLength={animasyon && !kesikli ? 1 : undefined}
@@ -167,6 +170,7 @@ export function Kaba({
   kesikli,
   akis,
   dolguOpaklik,
+  konturOpaklik,
   kalem = true,
 }: {
   cizim: Drawable;
@@ -174,6 +178,7 @@ export function Kaba({
   kesikli?: boolean;
   akis?: Akis;
   dolguOpaklik?: number;
+  konturOpaklik?: number;
   kalem?: boolean;
 }) {
   const yollar = useMemo(() => gen.toPaths(cizim), [cizim]);
@@ -183,6 +188,8 @@ export function Kaba({
     <g>
       {yollar.map((y, i) => {
         const dolgu = y.fill && y.fill !== "none" ? y.fill : undefined;
+        // Tarama (hachure) dolgusu kalem çizgisi olarak gelir; saydamlığı konturdan değil dolgudan alır.
+        const taramaMi = cizim.sets[i]?.type === "fillSketch";
         return (
           <Cizgi
             key={i}
@@ -191,8 +198,9 @@ export function Kaba({
             kalinlik={y.strokeWidth}
             dolgu={dolgu}
             dolguOpaklik={dolguOpaklik}
+            konturOpaklik={taramaMi ? dolguOpaklik : konturOpaklik}
             p={oran}
-            kesikli={kesikli && !dolgu}
+            kesikli={kesikli && !dolgu && !taramaMi}
             akis={akis}
             kalem={kalem && i === yollar.length - 1}
           />

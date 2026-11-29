@@ -36,7 +36,7 @@ export default function BeyazTahta({ onApi, tema, onTemaDegistir }: Props) {
           appState: {
             viewBackgroundColor: "transparent",
             currentItemStrokeColor: "#e03131",
-            currentItemFontFamily: 1,
+            currentItemFontFamily: 5,
           },
           scrollToContent: true,
         };

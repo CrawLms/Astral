@@ -13,6 +13,7 @@ import { ANAHTARLAR, oku, sil, yaz } from "@/lib/depolama";
 import type { HazirGorsel } from "@/lib/gorsel-donustur";
 import { birlesikGorselAl } from "@/lib/ogretmen-cizim";
 import { cizimKalitesiniYukselt } from "@/lib/cizim-kalitesi";
+import { tahtaFontlariniHazirla } from "@/lib/el-yazisi";
 import {
   ILLUSTRASYON_PAKETI,
   illustrasyonGerekenSahneler,
@@ -37,6 +38,8 @@ import {
   type TestYaniti,
   type Unite,
 } from "@/lib/types";
+
+tahtaFontlariniHazirla();
 
 const BeyazTahta = dynamic(() => import("./beyaz-tahta"), {
   ssr: false,

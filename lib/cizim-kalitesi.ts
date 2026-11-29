@@ -1,6 +1,9 @@
 "use client";
 
-import { vurusKatmani, type Aksiyon, type Sahne, type Seviye } from "@/lib/types";
+import { gorselKimlikleriniAyir, vurusKatmani, type Aksiyon, type GorselTipi, type Sahne, type Seviye } from "@/lib/types";
+import { diyagramStatikSvg } from "@/components/cizim/diyagram-motoru";
+import { gomuluElYazisiCss } from "@/lib/el-yazisi";
+import { ALAN_W, ICERIK_H, ICERIK_Y, yerlesim } from "@/lib/ogretmen-cizim";
 import {
   ILLUSTRASYON_PAKETI,
   KALITE_ESIGI,
@@ -11,8 +14,6 @@ import {
   type KaliteYaniti,
 } from "@/lib/sahne-cesitlilik";
 
-const GORUNTU_W = 800;
-const GORUNTU_H = 460;
 const MAKS_TUR = 6;
 // Yeni tur yalnızca bu süre dolmadıysa başlar; böylece Astra gerekirse ~5 dakika düşünür ama sonsuza kadar beklemez.
 const SURE_BUTCESI_MS = 5 * 60_000;
@@ -20,41 +21,72 @@ const MAKS_SVG_OZETI = 2_500;
 const MAKS_AKSIYON_OZETI = 600;
 const MAKS_CIZIM_OZETI = 13_000;
 
-function svgKokunuHazirla(svg: string) {
-  return svg.replace(/<svg\b([^>]*)>/i, (_tam, nitelikler: string) => {
-    const temiz = nitelikler.replace(/\s(?:width|height|xmlns(?::\w+)?)\s*=\s*(?:"[^"]*"|'[^']*')/gi, "");
-    const viewBox = /viewBox\s*=/i.test(temiz) ? "" : ` viewBox='0 0 ${GORUNTU_W} ${GORUNTU_H}'`;
-    return `<svg xmlns='http://www.w3.org/2000/svg' width='${GORUNTU_W}' height='${GORUNTU_H}'${viewBox}${temiz}>`;
-  });
-}
-
 function svgYukle(svg: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const resim = new Image();
     resim.crossOrigin = "anonymous";
     resim.onload = () => resolve(resim);
-    resim.onerror = () => reject(new Error("SVG katmanı görüntüye çevrilemedi"));
-    resim.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgKokunuHazirla(svg))}`;
+    resim.onerror = () => reject(new Error("Tahta çizimi görüntüye çevrilemedi"));
+    resim.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   });
 }
 
-// Katmanları tahtadaki gibi üst üste çizip değerlendiricinin gerçekten görebileceği tek bir JPEG üretir.
-// Her katman ayrı resim olarak çizilir; böylece katmanlar arasında çakışan marker kimlikleri birbirini bozmaz.
-export async function illustrasyonGoruntusu(svgler: string[]): Promise<string | undefined> {
-  if (!svgler.length) return undefined;
+const BLOK_ADLARI: Partial<Record<GorselTipi, string>> = {
+  formul_ve_not: "formül / not",
+  tablo: "tablo",
+  akis_semasi: "akış şeması",
+  zaman_cizelgesi: "zaman çizelgesi",
+  hazir_sahne: "hazır şablon",
+  turkiye_haritasi: "Türkiye haritası",
+  matematik_grafigi: "grafik",
+  geometri: "geometri",
+};
+
+// Sahnenin ilk katmanını TAHTADAKİ yerleşimle ve tahtayı çizen motorun aynısıyla (el çizimi, el yazısı fontu) görüntüye
+// çevirir. Değerlendirici böylece ham SVG'yi değil, öğrencinin gerçekten göreceği çizimi puanlar.
+export async function sahneGoruntusu(hamSahne: Sahne, sira: number): Promise<string | undefined> {
+  const vuruslar = gorselKimlikleriniAyir(hamSahne.vuruslar);
+  const sahne = vuruslar === hamSahne.vuruslar ? hamSahne : { ...hamSahne, vuruslar };
+  const svgler = new Map<string, string[]>();
+  for (const v of vuruslar) {
+    if (vurusKatmani(v) !== 0) continue;
+    for (const a of v.aksiyonlar) if (a.tip === "geometri_ve_diyagram") svgler.set(a.gorsel, [...(svgler.get(a.gorsel) ?? []), a.svg]);
+  }
+  if (!svgler.size) return undefined;
+
+  const fontCss = await gomuluElYazisiCss();
   const tuval = document.createElement("canvas");
-  tuval.width = GORUNTU_W;
-  tuval.height = GORUNTU_H;
+  tuval.width = ALAN_W;
+  tuval.height = ICERIK_H;
   const ctx = tuval.getContext("2d");
   if (!ctx) return undefined;
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, GORUNTU_W, GORUNTU_H);
+  ctx.fillRect(0, 0, tuval.width, tuval.height);
   let cizilen = 0;
-  for (const svg of svgler) {
-    try {
-      ctx.drawImage(await svgYukle(svg), 0, 0, GORUNTU_W, GORUNTU_H);
-      cizilen++;
-    } catch {}
+  for (const b of yerlesim(sahne, { katman: 0 }).values()) {
+    const y = b.kutu.y - ICERIK_Y;
+    const liste = b.tip === "geometri_ve_diyagram" ? svgler.get(b.id) : undefined;
+    if (liste?.length) {
+      try {
+        const svg = diyagramStatikSvg(liste, `${sira}-${b.id}`, b.kutu.w, b.kutu.h, fontCss);
+        ctx.drawImage(await svgYukle(svg), b.kutu.x, y, b.kutu.w, b.kutu.h);
+        cizilen++;
+      } catch {}
+      continue;
+    }
+    const ad = BLOK_ADLARI[b.tip];
+    if (!ad) continue;
+    // Diğer bloklar metin özeti olarak gönderiliyor; görüntüde yalnızca kapladıkları yer gösterilir ki kompozisyon doğru değerlendirilsin.
+    ctx.save();
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = "#adb5bd";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(b.kutu.x + 4, y + 4, b.kutu.w - 8, b.kutu.h - 8);
+    ctx.fillStyle = "#868e96";
+    ctx.font = "16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`[${ad} bloğu — metin olarak özetlendi]`, b.kutu.x + b.kutu.w / 2, y + b.kutu.h / 2);
+    ctx.restore();
   }
   return cizilen ? tuval.toDataURL("image/jpeg", 0.85) : undefined;
 }
@@ -76,10 +108,7 @@ function sahneCizimOzeti(sahne: Sahne) {
 }
 
 async function kaliteIstegiHazirla(sahne: Sahne, sira: number): Promise<KaliteIstegiSahnesi> {
-  const svgler = sahne.vuruslar
-    .filter((v) => vurusKatmani(v) === 0)
-    .flatMap((v) => v.aksiyonlar.flatMap((a) => (a.tip === "geometri_ve_diyagram" ? [a.svg] : [])));
-  const gorsel = await illustrasyonGoruntusu(svgler).catch(() => undefined);
+  const gorsel = await sahneGoruntusu(sahne, sira).catch(() => undefined);
   return {
     ...illustrasyonIstegiHazirla(sahne, sira),
     gorselPlan: sahne.gorselPlan,

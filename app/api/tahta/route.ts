@@ -75,9 +75,11 @@ const SEVIYE_ACIKLAMA: Record<Seviye, string> = {
 
 const SVG_TEMEL_KURALLAR = `   SVG kuralları:
    - viewBox='0 0 800 460'; tüm şekil ve yazılar x 40-760, y 40-420 içinde; tek tırnak kullan.
-   - İzinli etiketler: defs, marker, path, circle, ellipse, rect, line, polyline, polygon, text, g (script, style, foreignObject, image, iframe, on*, dış href YASAK).
+   - İzinli etiketler: defs, marker, linearGradient/radialGradient (+stop), symbol, use (yalnızca href='#id'), path, circle, ellipse, rect, line, polyline, polygon, text, tspan, g (script, foreignObject, image, iframe, on*, dış href YASAK).
+   - TAHTA MOTORU: SVG'n tahtada el çizimi stiliyle yeniden çizilir ve değerlendirici de bu hâli görür. Desteklenenler: fill/stroke/stroke-width/opacity/fill-opacity/stroke-opacity/font-size/font-weight/text-anchor/stroke-dasharray (nitelik, style='...' veya <g> üzerinden kalıtım), hsl() renkleri, rect rx (yuvarlak köşe), font-weight='bold', çok satırlı yazı için <tspan x='..' dy='1.2em'>, tekrarlanan nesne (ağaç, pencere, asker) için <defs><g id='agac'>…</g></defs> + <use href='#agac' x='..' y='..'/>. stroke vermediğin dolgulu şekil KONTURSUZ çizilir (gölge/ışık lekesi için ideal); ana nesnelere stroke='#1e1e1e' ver. Gölge, su, cam gibi yarı saydam katmanlar için fill-opacity='0.3-0.6' kullan. Gradyan tek renge (orta ton) indirgenir; filter, mask, clipPath ve pattern çizilmez.
+   - EL ÇİZİMİ TARAMA: Kesit, gölge, toprak, kaya katmanı veya vurgu alanı için şekle data-dolgu='tarama' (eğik çizgi), 'capraz' (kafes), 'nokta' veya 'zikzak' ver (fill rengi tarama rengi olur, ör. fill='#f08c00'); tahtada öğretmenin tebeşir taraması gibi görünür. Bir sahnede 1-3 tarama alanı yeter.
    - Oklar için <defs><marker id='ok' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1 L10 5 L0 9 z' fill='#1e1e1e'/></marker></defs> tanımlayıp marker-end='url(#ok)' / marker-start='url(#ok)' kullan; elle ok üçgeni tekrarlama.
-   - Pastel dolgular (#e7f5ff, #fff3bf, #ebfbee, #fff0f6, #f3f0ff, #fff4e6), stroke='#1e1e1e', stroke-width='2-3', yardımcı çizgide stroke-dasharray='6 6'; etiketler 18-24 font-size, max ~28 karakter.
+   - Pastel dolgular (#e7f5ff, #fff3bf, #ebfbee, #fff0f6, #f3f0ff, #fff4e6), stroke='#1e1e1e', stroke-width='2-3', yardımcı çizgide stroke-dasharray='6 6'; etiketler 18-24 font-size, max ~28 karakter. Yazı boyutları tahtada üç kademeye oturur: etiket (~20), vurgu (~26), ana vurgu/başlık kelimesi (30+); hiyerarşiyi bu üç boyutla kur.
    - Nesneleri tanınır ve DETAYLI çiz: path ile gerçekçi siluetler (gövde, kanat, yaprak damarları, dağ sırtları, dalga, pencereli bina, direkli gemi, eklemli insan figürü), zemin çizgisi, gökyüzü/ufuk, gölge ve doku çizgileri gibi bağlam ögeleri; her önemli parçayı kısa bir etiket ve okla adlandır. Tek bir daire/kutu ile geçiştirilmiş nesne KABUL EDİLMEZ.`;
 
 const CIZIM_USTALIGI = `TAHTA ÇİZİM USTALIĞI (her illüstrasyonda ZORUNLU — gerçek bir öğretmen tahtada anlattığının resmini çizerek anlatır):
@@ -111,7 +113,7 @@ const SVG_EK_KURALLAR_DEVAMI = `   - ÖLÇÜLEBİLİR DETAY: bir sahnenin tüm k
 const SVG_KURALLARI = `${SVG_TEMEL_KURALLAR}\n${SVG_EK_KURALLAR}\n${SVG_EK_KURALLAR_DEVAMI}\n${CIZIM_USTALIGI}`;
 
 const cizimOgesiSayisi = (svgler: string[]) =>
-  svgler.reduce((t, s) => t + (s.match(/<\s*(path|circle|ellipse|rect|line|polyline|polygon)\b/gi)?.length ?? 0), 0);
+  svgler.reduce((t, s) => t + (s.match(/<\s*(path|circle|ellipse|rect|line|polyline|polygon|use)\b/gi)?.length ?? 0), 0);
 
 const GORSEL_KURALLARI = `TAHTA ÇİZİM KURALLARI (ÇOK ÖNEMLİ):
 - Tahtaya çizimleri yalnızca aşağıdaki görsel bloklarla "aksiyonlar" içinde ekle. Ölçü/konum doğruluğu gereken içerikte (Türkiye haritası, fonksiyon grafiği, geometrik şekil, fen düzeneği) yapısal bloklar ZORUNLUDUR; konunun kendisini resmeden sahneye özel çizimler için 8) illustrasyon kullan.
@@ -468,16 +470,25 @@ const aralik = (v: unknown): [number, number] | undefined => {
 const SVG_IC_ID = /^#[a-zA-Z_][\w:-]*$/;
 const SVG_MARKER_URL = /^url\(\s*(#[a-zA-Z_][\w:-]*)\s*\)$/;
 
+// Yalnızca iç kimliğe (#id) giden url(...) kalır; @import, dış url ve ifade (expression) silinir.
+const guvenliCss = (css: string) =>
+  css
+    .replace(/@import[^;]*;?/gi, "")
+    .replace(/url\s*\(\s*(['"]?)(?!#)[^)]*\1\s*\)/gi, "none")
+    .replace(/expression\s*\(|javascript:|behavior\s*:/gi, "");
+
 function svgTemizle(ham: unknown) {
   if (typeof ham !== "string" || !/<svg[\s>]/i.test(ham)) return undefined;
-  let s = ham.slice(0, 30_000);
+  let s = ham.slice(0, 60_000);
   for (let tur = 0; tur < 5; tur++) {
     const onceki = s;
     s = s
-      .replace(/<\s*(script|style|foreignObject|image|iframe|object|embed)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
-      .replace(/<\s*\/?\s*(script|style|foreignObject|image|iframe|object|embed)\b[^>]*>/gi, "");
+      .replace(/<\s*(script|foreignObject|image|iframe|object|embed)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
+      .replace(/<\s*\/?\s*(script|foreignObject|image|iframe|object|embed)\b[^>]*>/gi, "");
     if (s === onceki) break;
   }
+  // Tahta motoru <style> içinden yalnızca basit seçicilerdeki renk/kalınlık bildirimlerini okur; CSS hiçbir zaman sayfaya eklenmez.
+  s = s.replace(/<\s*style\b[^>]*>([\s\S]*?)<\s*\/\s*style\s*>/gi, (_t, css: string) => `<style>${guvenliCss(css).replace(/</g, "")}</style>`);
   return s
     .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
     .replace(/\s+(?:xlink:)?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (tam, d, t, y) => {
@@ -490,7 +501,7 @@ function svgTemizle(ham: unknown) {
     })
     .replace(/\s+style\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (tam, d, t, y) => {
       const val = String(d ?? t ?? y ?? "");
-      return /url\s*\(|expression\s*\(|javascript:/i.test(val) ? "" : tam;
+      return /url\s*\(\s*['"]?(?!#)|expression\s*\(|javascript:/i.test(val) ? "" : tam;
     });
 }
 
@@ -1663,7 +1674,9 @@ export async function POST(req: Request) {
             s.gorselPlan ? `Görsel plan: ${s.gorselPlan}` : "",
             `Sözler:\n${s.vuruslar.map((v) => `${v.id}: ${v.soz || "(sessiz)"}`).join("\n")}`,
             `Şu anki çizim (kod/özet):\n${s.mevcutCizim}`,
-            s.gorsel ? "Şu anki illüstrasyonun görüntüsü aşağıda:" : "Bu sahnenin illüstrasyon görüntüsü yok; yalnızca koda/özete göre değerlendir.",
+            s.gorsel
+              ? "Şu anki çizimin TAHTADA GÖRÜNDÜĞÜ hâli aşağıda (tahta motoru SVG'yi el çizimi stiliyle ve el yazısı fontuyla yeniden çizer; tahta alanı 1000×550, illüstrasyon kutusuna sığdırılır). Puanı bu görüntüye göre ver:"
+              : "Bu sahnenin illüstrasyon görüntüsü yok; yalnızca koda/özete göre değerlendir.",
           ]
             .filter(Boolean)
             .join("\n"),
