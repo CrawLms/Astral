@@ -450,12 +450,22 @@ export default function DersUygulamasi() {
           setHata(veri.hata);
           return false;
         }
-        oynatici.cevabiAnlat({ baslik: "Özel çizim", vuruslar: veri.vuruslar }, "gec");
+        // Ders sahneleri gibi özel çizim de tahtaya gelmeden önce Astra'ya görerek puanlatılır; 8/10'un altındaysa yeniden çizilir.
+        const taslak: Sahne = { baslik: "Özel çizim", vuruslar: veri.vuruslar };
+        const [iyilestirilmis] = await cizimKalitesiniYukselt([taslak], {
+          seviye,
+          ders: konu?.ders,
+          uniteBaslik: konu?.baslik ?? "Özel çizim",
+          ilerleme: setYukleniyor,
+          gecerli: () => true,
+        }).catch(() => [taslak]);
+        oynatici.cevabiAnlat({ baslik: "Özel çizim", vuruslar: (iyilestirilmis ?? taslak).vuruslar }, "gec");
         return true;
       } catch {
         setHata("Çizim isteği gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.");
         return false;
       } finally {
+        setYukleniyor(null);
         setGonderiliyor(false);
       }
     },

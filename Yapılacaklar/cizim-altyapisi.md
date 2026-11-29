@@ -11,7 +11,7 @@ kayıpsız ve en güzel hâliyle görünsün; kalite değerlendiricisi de tahtad
 4. SVG çözümleyiciyi ayrı bir çizim motoruna taşı ve güçlendir (style/class, opaklık, stroke='none', yuvarlak köşe, tspan, kalın yazı, gradyan, use, tarama dolgusu, öge sınırı, boyuta göre pürüzlülük) — TAMAMLANDI
 5. Tahtada görünenle değerlendiricinin gördüğünü eşitle: aynı motordan statik SVG üret, fontu göm, PNG'ye çevir — TAMAMLANDI
 6. Astra'nın SVG talimatlarını yeni yeteneklere göre güncelle — TAMAMLANDI
-7. Tip kontrolü + lint, önizlemede doğrula
+7. Tip kontrolü + lint, önizlemede doğrula — TAMAMLANDI
 8. Astra'dan gerçek çizimler üret, motordan geçir ve genel çizim kalitesini 10 üzerinden puanla (hedef ≥ 8; altındaysa düzelt ve tekrarla)
 9. Commit + push; tüm adımlar bittiyse bu dosyayı sil
 
@@ -62,3 +62,8 @@ kayıpsız ve en güzel hâliyle görünsün; kalite değerlendiricisi de tahtad
   `svgTemizle` artık `<style>`'ı silmiyor, yalnızca güvenli hâle getiriyor (@import, dış url, expression siliniyor;
   CSS hiçbir zaman sayfaya eklenmiyor), `style` içindeki `url(#gradyan)`'a izin veriyor ve SVG sınırını 30 bin →
   60 bin karaktere çıkardı. Detay sayacı `<use>`'u da sayıyor.
+- Adım 7: `tsc --noEmit` hatasız, `eslint` 0 hata (yalnızca `lib/matematik.ts`'te önceden kalma 1 uyarı). Önizlemede
+  `/v0-cizim-test` sayfası motor çıktısını ham SVG ile yan yana gösterdi: `<style>` sınıfları, satır içi `style`,
+  kalın yazı, `tspan` çok satır, `rx` yuvarlak köşe, `<use>` ağaçlar, `data-dolgu='tarama'`, yarı saydam gölge ve
+  ok başı hepsi el çizimi olarak doğru çizildi; Türkçe harfler (ç, ş, ı, ğ, ö) el yazısı fontuyla görünüyor;
+  tarayıcı konsolunda hata yok. Ana sayfa 200 dönüyor.

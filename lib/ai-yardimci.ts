@@ -107,23 +107,120 @@ export type SohbetMesaji = {
   content: string | IcerikParcasi[];
 };
 
-export async function sohbetTamamla(model: string, messages: SohbetMesaji[]): Promise<string> {
+const GECICI_HATA_KODLARI = new Set([408, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529]);
+const geciciHataMi = (hata: unknown) =>
+  hata instanceof AiHatasi && (GECICI_HATA_KODLARI.has(hata.status) || /timed? ?out|zaman aşımı|overloaded|bağlanılamadı/i.test(hata.message));
+
+// Akışlı (SSE) yanıtı okuyup içeriği birleştirir. Sağlayıcı akışsız uzun istekleri kendi tarafında zaman aşımına
+// uğratıyor ("GPT-6 Astra timed out"); akışta parçalar sürekli geldiği için bağlantı uzun düşünmelerde de açık kalır.
+async function akisiOku(yanit: Response): Promise<{ icerik: string; bitis?: string }> {
+  if (!yanit.body) throw new AiHatasi("Yapay zekâ yanıt gövdesi boş.", 502);
+  const okuyucu = yanit.body.pipeThrough(new TextDecoderStream()).getReader();
+  let tampon = "";
+  let icerik = "";
+  let bitis: string | undefined;
+  const satirIsle = (satir: string) => {
+    const veri = satir.replace(/^data:\s*/, "").trim();
+    if (!satir.startsWith("data:") || !veri || veri === "[DONE]") return;
+    let parca: { error?: { message?: string } | string; choices?: { delta?: { content?: string }; finish_reason?: string }[] };
+    try {
+      parca = JSON.parse(veri);
+    } catch {
+      return;
+    }
+    if (parca.error) {
+      const m = typeof parca.error === "string" ? parca.error : (parca.error.message ?? JSON.stringify(parca.error));
+      throw new AiHatasi(m, /timed? ?out/i.test(m) ? 504 : 502);
+    }
+    const secim = parca.choices?.[0];
+    if (typeof secim?.delta?.content === "string") icerik += secim.delta.content;
+    if (secim?.finish_reason) bitis = secim.finish_reason;
+  };
+  try {
+    for (;;) {
+      const { value, done } = await okuyucu.read();
+      if (done) break;
+      tampon += value;
+      const satirlar = tampon.split(/\r?\n/);
+      tampon = satirlar.pop() ?? "";
+      for (const s of satirlar) satirIsle(s);
+    }
+    if (tampon) satirIsle(tampon);
+  } catch (hata) {
+    if (hata instanceof AiHatasi) throw hata;
+    if (hata instanceof Error && (hata.name === "TimeoutError" || hata.name === "AbortError")) {
+      throw new AiHatasi(`Zaman aşımı: Yapay zekâ ${Math.round(ZAMAN_ASIMI_MS / 1000)} saniye içinde yanıtı bitirmedi.`, 504);
+    }
+    throw new AiHatasi(`Yapay zekâ yanıtı yarıda kesildi: ${hata instanceof Error ? hata.message : String(hata)}`, 502);
+  }
+  return { icerik, bitis };
+}
+
+// Sağlayıcı yanıt başına 32.000 token üretir ve düşünce de bu tavandan düşer; reasoning_effort parametresini ise yok
+// sayar. Astra'nın düşünmeyi cevaba yer bırakacak kadar kısa tutmasının tek yolu bütçeyi talimatla söylemek.
+function dusunmeButcesiNotu(sinir: number) {
+  return `\n\nDÜŞÜNME BÜTÇESİ (KESİN): Bu yanıtta toplam en fazla 32.000 token üretebilirsin ve iç düşüncen de bu bütçeden harcanır. Düşünmeni EN FAZLA ~${sinir.toLocaleString("tr-TR")} token ile sınırla: planı netleştirir netleştirmez doğrudan istenen çıktıyı yazmaya başla. Kafanda her ayrıntıyı tek tek hesaplamaya çalışma, kararları çıktıyı yazarken ver. Uzun düşünüp cevabı yazamamak EN KÖTÜ sonuçtur; kesilen yanıt hiç kullanılamaz.`;
+}
+
+function butceliMesajlar(messages: SohbetMesaji[], sinir: number): SohbetMesaji[] {
+  const not = dusunmeButcesiNotu(sinir);
+  const sistem = messages.findIndex((m) => m.role === "system");
+  if (sistem === -1) return [{ role: "system", content: not.trim() }, ...messages];
+  return messages.map((m, i) =>
+    i === sistem ? { ...m, content: typeof m.content === "string" ? m.content + not : [...m.content, { type: "text" as const, text: not }] } : m,
+  );
+}
+
+async function tekIstek(model: string, messages: SohbetMesaji[], reasoningEffort: string, dusunmeSiniri: number): Promise<string> {
   const yanit = await apiIstegi("/chat/completions", {
     method: "POST",
     body: JSON.stringify({
       model,
-      messages,
+      messages: butceliMesajlar(messages, dusunmeSiniri),
+      stream: true,
       max_tokens: AI_AYARLARI.compat.maxTokens,
-      reasoning_effort: AI_AYARLARI.reasoningEffort,
+      reasoning_effort: reasoningEffort,
     }),
   });
-  const data = await yanit.json().catch(() => null);
-  const icerik = data?.choices?.[0]?.message?.content;
-  console.log("[v0] usage:", JSON.stringify(data?.usage), "finish:", data?.choices?.[0]?.finish_reason, "model:", data?.model);
-  if (typeof icerik !== "string" || !icerik.trim()) {
-    throw new AiHatasi("Yapay zekâ boş bir yanıt döndürdü.", 502);
+  const { icerik, bitis } = await akisiOku(yanit);
+  // Tavana cevabın daha başındayken çarpıldıysa yarım çıktı kurtarılamaz; yeniden denenir. Uzun bir cevabın sonu
+  // kesildiyse JSON onarımı çoğu sahneyi kurtarabildiği için çıktı olduğu gibi kullanılır.
+  if (bitis === "length" && icerik.trim().length < 4_000) throw new DusunceTavaniHatasi();
+  if (!icerik.trim()) {
+    throw new AiHatasi(`Yapay zekâ boş bir yanıt döndürdü${bitis ? ` (${bitis})` : ""}.`, 502);
   }
   return icerik;
+}
+
+// Sağlayıcının kendi çıktı tavanı (~80 bin karakter düşünce) uzun isteklerde tamamen düşünmeye harcanıyor ve model
+// cevaba hiç başlayamadan "length" ile duruyor. Akışsız istekte aynı durum "GPT-6 Astra timed out" 502'si olarak görünür.
+class DusunceTavaniHatasi extends AiHatasi {
+  constructor() {
+    super("Astra düşünme bütçesini cevap yazmadan tüketti (length).", 502);
+  }
+}
+
+// İlk denemede ~10 bin token düşünme izni verilir; tavana çarpılırsa her yeniden denemede bütçe daraltılır.
+const DUSUNME_SINIRLARI = [10_000, 4_000, 2_000];
+
+// Geçici sağlayıcı hatalarında (tavana çarpma, zaman aşımı, 502/503, aşırı yük) otomatik yeniden dener.
+export async function sohbetTamamla(model: string, messages: SohbetMesaji[]): Promise<string> {
+  const efor: string = AI_AYARLARI.reasoningEffort;
+  let kademe = 0;
+  let sonHata: unknown;
+  for (let deneme = 1; deneme <= DUSUNME_SINIRLARI.length; deneme++) {
+    const sinir = DUSUNME_SINIRLARI[kademe];
+    try {
+      return await tekIstek(model, messages, efor, sinir);
+    } catch (hata) {
+      sonHata = hata;
+      if (!geciciHataMi(hata) || deneme === DUSUNME_SINIRLARI.length) break;
+      if (hata instanceof DusunceTavaniHatasi) kademe = Math.min(kademe + 1, DUSUNME_SINIRLARI.length - 1);
+      console.error(`[tahta] Yapay zekâ hatası (deneme ${deneme}/${DUSUNME_SINIRLARI.length}), yeniden deneniyor:`, hata instanceof Error ? hata.message : hata);
+      await new Promise((r) => setTimeout(r, 1000 * deneme));
+    }
+  }
+  throw sonHata;
 }
 
 // Modelin LaTeX için tek ters bölü yazması ("\cdot", "\underline") JSON'u geçersiz kılar; bu kaçışları onarır.

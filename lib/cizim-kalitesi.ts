@@ -175,8 +175,11 @@ export async function cizimKalitesiniYukselt(sahneler: Sahne[], s: KaliteSecenek
           : `Kontrol turu ${tur}: yeniden çizilen ${bekleyen.length} sahne tekrar puanlanıyor (şu ana kadarki ortalama ${enIyiOrtalama()}/10, hedef ${KALITE_ESIGI})…`,
     );
 
+    // Birden çok sahneyi tek istekte yeniden çizdirmek sağlayıcının çıktı tavanını aşıyor (Astra cevaba geçemeden
+    // düşünme bütçesi bitiyor); yeniden çizim turlarında her sahne kendi paralel isteğiyle gider.
+    const paketBoyu = yalnizPuanla ? ILLUSTRASYON_PAKETI : 1;
     const paketler: number[][] = [];
-    for (let i = 0; i < bekleyen.length; i += ILLUSTRASYON_PAKETI) paketler.push(bekleyen.slice(i, i + ILLUSTRASYON_PAKETI));
+    for (let i = 0; i < bekleyen.length; i += paketBoyu) paketler.push(bekleyen.slice(i, i + paketBoyu));
     const yanitlar = await Promise.all(paketler.map((paket) => paketiDegerlendir(paket, guncel, s, yalnizPuanla)));
     if (!s.gecerli()) return guncel;
 

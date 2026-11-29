@@ -232,7 +232,7 @@ Anlatımı mantıklı sahnelere böl (4-12 sahne). Kitaptaki her "## " başlık 
 - "baslik": sahnenin kısa başlığı (1-3 kelime)
 - "gorselPlan": vuruşları yazmadan ÖNCE bu sahnenin tahta çizimini ayrıntılı tasarla (3-6 cümle): öğrencinin resimden anlaması gereken fikir; hangi blok/çizim kullanılacak ve neden; ana nesne/mekân ve konumu; vuruş vuruş hangi parçanın, okun, etiketin ve vurgu yazısının belireceği. Vuruşları bu plana sadık kalarak üret.
 - "miniSoru": öğrencinin anladığını kontrol eden kısa soru YA DA null. Kavram ve örnek sahnelerinin sonunda soru sor.
-ÖNCE DÜŞÜN (ZORUNLU): JSON'u yazmaya başlamadan önce bütün dersi zihninde planla: her sahnenin hangi fikri öğreteceğini, tahtada nasıl görselleştirileceğini ve sahnelerin birbirinden nasıl farklılaşacağını düşün. Acele etme; kaliteli, detaylı ve konuya özgü çizimler için gerektiği kadar uzun düşün. Her illüstrasyonu bitirdiğinde PUANLAMA ÖLÇÜTÜ'ne göre kendin puanla ve 8'in altındaysa yazmadan önce düzelt.
+ÖNCE KISA PLAN (ZORUNLU): JSON'u yazmaya başlamadan önce dersi KISACA planla: her sahne için tek satırda hangi fikri öğreteceği ve tahtada nasıl görselleştirileceği. SVG koordinatlarını ve sözleri kafanda tek tek hesaplama; ayrıntıları JSON'u yazarken ver. Detaylı, konuya özgü ve PUANLAMA ÖLÇÜTÜ'ne göre 8+ alacak çizimleri doğrudan çıktıda kur.
 ${CIZIM_PUANLAMA}
 ${PEDAGOJI}
 ${GOREV_KURALI}
@@ -250,7 +250,7 @@ ${GOREV_KURALI} Haritalı sahnelerde il_tikla görevini tercih et.
 Sokratik akış: kanca sorusuyla başla, öğrencinin bildiği şeyden yola çık, her sahnede bir sonraki adımı keşfettiren yönlendirici soru sor, ipuçlarını kademeli ver (önce genel, sonra daha belirgin).
 KİTAP METNİNİ AYIKLAMA: "## " satırları başlık, "▶ " satırları örnek/tanım kutularıdır; sahneleri bu sıraya göre kur, gürültüyü (sayfa no, üst/alt bilgi) yok say.
 - "gorselPlan": vuruşlardan ÖNCE sahnenin tahta çizimini ayrıntılı tasarla (3-6 cümle): anlatılacak fikir, ana çizim ve konumu, vuruş vuruş belirecek parçalar ve vurgu yazıları.
-ÖNCE DÜŞÜN: JSON'u yazmadan önce her sahnenin çizimini zihninde tasarla; gerektiği kadar uzun düşün ve illüstrasyonları aşağıdaki ölçüte göre 8 ve üstü puan alacak kalitede kur.
+ÖNCE KISA PLAN: JSON'u yazmadan önce her sahnenin çizimini birkaç cümleyle tasarla (ne çizilecek, nerede duracak); koordinatları kafanda tek tek hesaplama, doğrudan çıktıda kur. İllüstrasyonları aşağıdaki ölçüte göre 8 ve üstü puan alacak kalitede çiz.
 ${CIZIM_PUANLAMA}
 ${VURUS_KURALLARI}
 ${CIZIM_STILI}
@@ -305,8 +305,8 @@ const KALITE_TALIMATI = `Sen hem çok titiz bir sanat yönetmeni hem de ders kit
 Her sahne için şunlar verilir: başlık, öğretmenin vuruş vuruş söyleyeceği sözler, (varsa) önceden yazılmış görsel plan, sahnenin şu anki çizim kodu/özeti ve varsa çizimin GÖRÜNTÜSÜ (ekli resim, sahnenin metninden hemen sonra gelir).
 GÖREVİN:
 1) DEĞERLENDİR: Görüntüye ve koda gerçekten bakarak sahnenin tahta çizimini PUANLAMA ÖLÇÜTÜ'ne göre 10 üzerinden puanla. Cömert olma: basit, şematik, ikon ızgarası/kutu-ok şeması, az detaylı, çakışan, boş kalan veya konuyu doğrudan resmetmeyen çizim 8 alamaz. Çizim hiç yoksa ya da yalnızca yazıdan oluşuyorsa puan en fazla 3'tür.
-2) İYİLEŞTİR: Puan ${KALITE_ESIGI}'in altındaysa sahnenin illüstrasyonunu BAŞTAN, çok daha detaylı ve kusursuz biçimde yeniden çiz. Çizmeden önce iyice düşün: öğrenci bu resimden neyi anlamalı, en iyi hangi somut sahne/kesit/olay anı anlatır, kompozisyon nasıl olmalı, hangi vurgu yazıları tahtaya yazılmalı? Yeni çizimi vuruşlarla eş zamanlı KATMAN KATMAN kur ("katmanlar"): her katman bir vuruşa bağlanır ("vurus": vuruş id) ve yalnızca o vuruşta söylenen şeyin YENİ parçalarını içerir; konuyu tanıtan ilk vuruşu atla; 3-6 katman olsun. Yeni çizim sahnedeki eski illüstrasyonun ve kalıp şemanın yerini alır.
-3) TEKRAR KONTROL ET: Yeni çizimi göndermeden önce zihninde aynı ölçütle yeniden puanla; ${KALITE_ESIGI}'in altında kalıyorsa eksikleri giderip düzelt. Puan ${KALITE_ESIGI} ve üstüyse "katmanlar": [] bırak.
+2) İYİLEŞTİR: Puan ${KALITE_ESIGI}'in altındaysa sahnenin illüstrasyonunu BAŞTAN, çok daha detaylı ve kusursuz biçimde yeniden çiz. Çizmeden önce kısaca karar ver: öğrenci bu resimden neyi anlamalı, en iyi hangi somut sahne/kesit/olay anı anlatır, kompozisyon nasıl olmalı, hangi vurgu yazıları tahtaya yazılmalı? Yeni çizimi vuruşlarla eş zamanlı KATMAN KATMAN kur ("katmanlar"): her katman bir vuruşa bağlanır ("vurus": vuruş id) ve yalnızca o vuruşta söylenen şeyin YENİ parçalarını içerir; konuyu tanıtan ilk vuruşu atla; 3-6 katman olsun. Yeni çizim sahnedeki eski illüstrasyonun ve kalıp şemanın yerini alır.
+3) TEKRAR KONTROL ET: Yeni çizimi bir sonraki turda görerek tekrar puanlayacağım; bu yüzden zihninde uzun uzun yeniden puanlama yapma, eksiksiz ve detaylı çizip gönder. Puan ${KALITE_ESIGI} ve üstüyse "katmanlar": [] bırak.
 "puan": MEVCUT çizime verdiğin puan (0-10, tam sayı). "gerekce": puanın kısa gerekçesi ve yeniden çizdiysen neyi iyileştirdiğin (en fazla 2 cümle).
 "tasarim" (yalnızca yeniden çizdiğin sahnelerde, "katmanlar"dan ÖNCE yaz): SVG'yi yazmadan önceki yerleşim planın. Ana nesnelerin ve HER yazının/vurgu kutusunun yaklaşık sınır kutusunu "ad: x,y,genişlik,yükseklik" biçiminde listele (yazı genişliğini YAZI GENİŞLİĞİ HESABI ile hesapla) ve hiçbir kutunun başka bir kutu, nesne veya çizgiyle çakışmadığını, hepsinin 40-760 / 40-420 içinde kaldığını kontrol et. SVG koordinatlarını bu plana birebir uygula.
 Görüntüde gördüğün kusurları (çakışan veya taşan yazı, kutusundan taşan metin, boş alan, tanınmayan nesne) "gerekce"de açıkça yaz ve yeni çizimde mutlaka düzelt.
@@ -1561,7 +1561,43 @@ function kaliteDegerlendirmeleriniTemizle(ham: unknown, istek: KaliteIstegiSahne
 const base64 = (v?: string | null) => (v ?? "").replace(/^data:image\/[\w+.-]+;base64,/, "");
 const seviyeNotu = (s?: Seviye) => `\nÖğrenci seviyesi: ${SEVIYE_ACIKLAMA[s && s in SEVIYE_ACIKLAMA ? s : "lise"]} Dili, örnekleri ve derinliği buna göre ayarla.`;
 
+const CANLI_TUTMA_MS = 10_000;
+
+// Astra uzun düşünürken dakikalarca tek bayt gönderilmezse aradaki vekil sunucular bağlantıyı boşta sayıp kesebiliyor.
+// Yanıt hazır olana kadar her 10 saniyede bir boşluk gönderilir; JSON baştaki boşlukları yok saydığından istemci
+// `yanit.json()` ile değişmeden okur. Hata olsa da gövde her zaman `{"hata": ...}` biçimindedir.
 export async function POST(req: Request) {
+  const sonuc = tahtaIstegi(req);
+  const kodlayici = new TextEncoder();
+  let zamanlayici: ReturnType<typeof setInterval> | undefined;
+  const akis = new ReadableStream<Uint8Array>({
+    start(kontrol) {
+      zamanlayici = setInterval(() => {
+        try {
+          kontrol.enqueue(kodlayici.encode(" "));
+        } catch {}
+      }, CANLI_TUTMA_MS);
+      sonuc
+        .then((yanit) => yanit.text())
+        .catch((hata) => JSON.stringify({ hata: `Beklenmeyen sunucu hatası: ${hata instanceof Error ? hata.message : String(hata)}` }))
+        .then((metin) => {
+          clearInterval(zamanlayici);
+          try {
+            kontrol.enqueue(kodlayici.encode(metin));
+            kontrol.close();
+          } catch {}
+        });
+    },
+    cancel() {
+      clearInterval(zamanlayici);
+    },
+  });
+  return new Response(akis, {
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" },
+  });
+}
+
+async function tahtaIstegi(req: Request): Promise<Response> {
   let govde: Govde;
   try {
     govde = await req.json();
@@ -1718,7 +1754,7 @@ export async function POST(req: Request) {
               role: "user",
               content: `Yeniden çizimlerini kontrol ettim; şu sahneler hâlâ ${KALITE_ESIGI}/10 seviyesinde değil: ${yetersiz
                 .map((d) => `sira=${d.sira} (${d.katmanlar.length ? `yalnızca ${ogeSayisi(d)} çizim ögesi` : "hiç katman yok"})`)
-                .join(", ")}. Bu sahneleri iyice düşünerek BAŞTAN, çok daha detaylı çiz: en az ${DETAY_ESIGI} çizim ögesi, karakteristik parçalar, doku çizgileri, gösterge çizgili etiketler, genişliği hesaplanmış vurgu kutuları ve tam dolu bir kompozisyon. Yalnızca bu sahneleri aynı JSON yapısında döndür.`,
+                .join(", ")}. Bu sahneleri BAŞTAN, çok daha detaylı çiz: en az ${DETAY_ESIGI} çizim ögesi, karakteristik parçalar, doku çizgileri, gösterge çizgili etiketler, genişliği hesaplanmış vurgu kutuları ve tam dolu bir kompozisyon. Yalnızca bu sahneleri aynı JSON yapısında döndür.`,
             },
           ]);
           const ikinci = kaliteDegerlendirmeleriniTemizle(

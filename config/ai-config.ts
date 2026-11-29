@@ -6,7 +6,7 @@ import "server-only";
 export const AI_AYARLARI = {
   baseUrl: "https://api.noxery.net/v1",
   apiKey: "nox-565160dea3276d344adfd28db25c5ddedb40abe9fd643326",
-  varsayilanModel: "gpt-6-astra",
+  varsayilanModel: "claude-opus-5.5",
   // gpt-6-astra yalnızca "low" | "medium" | "high" destekler; en kaliteli çizim için en üst mod.
   reasoningEffort: "high",
   compat: {
