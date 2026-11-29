@@ -414,7 +414,30 @@ export type HazirSahneAksiyonu = {
   gorsel: string;
 } & HazirSahneSablon;
 
+// --- Resim AI İllüstrasyonu ---
+
+export type ResimEtiketi = {
+  /** Türkçe düz metin (LaTeX yok). */
+  metin: string;
+  /** 5..95 arası etiket konumu. */
+  xYuzde: number;
+  yYuzde: number;
+  /** Okun göstereceği parça konumu (isteğe bağlı). */
+  hedefXYuzde?: number;
+  hedefYYuzde?: number;
+};
+
+export type IllustrasyonResimAksiyonu = {
+  tip: "illustrasyon_resim";
+  gorsel: string;
+  /** İlk vuruşta zorunlu; kısa İngilizce tarif (yazı/etiket yok). */
+  resimTarifi?: string;
+  /** Bu vuruşta oklarla/yazıyla eklenecek Türkçe etiketler. */
+  etiketler?: ResimEtiketi[];
+};
+
 export type Aksiyon =
+  | IllustrasyonResimAksiyonu
   | HaritaAksiyonu
   | GrafikAksiyonu
   | DiyagramAksiyonu

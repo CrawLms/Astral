@@ -21,6 +21,7 @@
     "react-dom": "19.3.0",
     "roughjs": "^4.6.6",
     "server-only": "^0.0.1",
+    "swr": "^2.5.1",
     "turkey-map-react": "^2.4.6"
   },
   "devDependencies": {
