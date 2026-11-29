@@ -11,6 +11,11 @@ export type SahneIllustrasyonu = { sira: number; katmanlar: IllustrasyonKatmani[
 export type IllustrasyonYaniti = { cizimler: SahneIllustrasyonu[] } | { hata: string };
 export type IllustrasyonIstegiSahnesi = { sira: number; baslik: string; vuruslar: { id: string; soz: string }[] };
 
+export const KALITE_ESIGI = 8;
+export type KaliteIstegiSahnesi = IllustrasyonIstegiSahnesi & { gorselPlan?: string; mevcutCizim: string; gorsel?: string };
+export type KaliteDegerlendirmesi = { sira: number; puan: number; gerekce: string; katmanlar: IllustrasyonKatmani[] };
+export type KaliteYaniti = { degerlendirmeler: KaliteDegerlendirmesi[] } | { hata: string };
+
 const KESIN_TIPLER = new Set<Aksiyon["tip"]>(["turkiye_haritasi", "matematik_grafigi", "geometri"]);
 const KESIN_SABLONLAR = new Set([
   "egik_duzlem",
@@ -83,6 +88,21 @@ export function illustrasyonGerekenSahneler(sahneler: Sahne[]): number[] {
   return sonuc.slice(0, MAKS_ZENGINLESTIRME);
 }
 
+const MAKS_KALITE_SAHNESI = 12;
+
+// Kalite kontrolüne girecek sahneler: ölçü/konum doğruluğu gereken harita, grafik, geometri ve fen düzeneği
+// sahneleri deterministik bileşenlerle çizildiği için dışarıda kalır; geri kalan her anlatım sahnesi kontrol edilir.
+export function kaliteKontroluGerekenSahneler(sahneler: Sahne[]): number[] {
+  return sahneler
+    .flatMap((sahne, sira) => {
+      if (sahne.ek) return [];
+      const kesinVar = [...anaBloklar(sahne).values()].some((b) => kesinMi(b.aksiyon));
+      const icerikliVurus = sahne.vuruslar.filter((v) => vurusKatmani(v) === 0 && v.soz.trim()).length;
+      return !kesinVar && icerikliVurus >= 3 ? [sira] : [];
+    })
+    .slice(0, MAKS_KALITE_SAHNESI);
+}
+
 export function illustrasyonIstegiHazirla(sahne: Sahne, sira: number): IllustrasyonIstegiSahnesi {
   return {
     sira,
@@ -91,7 +111,8 @@ export function illustrasyonIstegiHazirla(sahne: Sahne, sira: number): Illustras
   };
 }
 
-// Tekrar eden kalıp bloklarını (ve otomatik yedek şemayı) sahneye özel illüstrasyon katmanlarıyla değiştirir.
+// Tekrar eden kalıp bloklarını, otomatik yedek şemayı ve (kalite kontrolünde düşük puan alan) eski
+// illüstrasyonu sahneye özel yeni illüstrasyon katmanlarıyla değiştirir.
 // Kalıp dışı bloklar (tablo, zaman çizelgesi vb.) korunur; tahta kalabalıklaşacaksa sahne olduğu gibi bırakılır.
 export function illustrasyonuUygula(sahne: Sahne, katmanlar: IllustrasyonKatmani[]): Sahne {
   const katmanVurusu = new Map<string, string>();
@@ -100,7 +121,9 @@ export function illustrasyonuUygula(sahne: Sahne, katmanlar: IllustrasyonKatmani
   if (hedefVuruslar.length === 0) return sahne;
 
   const bloklar = anaBloklar(sahne);
-  const kaldirilacak = new Set([...bloklar].filter(([gorsel, b]) => genelMi(gorsel, b.anahtar)).map(([gorsel]) => gorsel));
+  const kaldirilacak = new Set(
+    [...bloklar].filter(([gorsel, b]) => genelMi(gorsel, b.anahtar) || b.anahtar === "geometri_ve_diyagram").map(([gorsel]) => gorsel),
+  );
   if (bloklar.size - kaldirilacak.size + 1 > MAKS_ANA_BLOK) return sahne;
 
   const vuruslar: Vurus[] = sahne.vuruslar.map((v) => {

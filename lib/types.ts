@@ -453,6 +453,8 @@ export type Sahne = {
   baslik: string;
   miniSoru?: string | null;
   miniGorev?: MiniGorev | null;
+  gorselPlan?: string;
+  cizimPuani?: number;
   vuruslar: Vurus[];
   ek?: boolean;
   fotograf?: string | null;

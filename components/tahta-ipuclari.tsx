@@ -34,12 +34,26 @@ export function BosTahtaIpucu({ kitapVar }: { kitapVar: boolean }) {
   );
 }
 
-export function TahtaYukleniyor({ metin }: { metin: string }) {
+export function TahtaYukleniyor({ metin, onAtla }: { metin: string; onAtla?: () => void }) {
   return (
     <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-background/60 backdrop-blur-[2px]">
-      <div role="status" className="kart-giris flex max-w-sm items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm shadow-lg">
-        <Loader2 className="size-5 shrink-0 animate-spin text-primary" aria-hidden />
-        <span className="text-pretty">{metin}</span>
+      <div className="kart-giris pointer-events-auto flex max-w-sm flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm shadow-lg">
+        <div role="status" aria-live="polite" className="flex items-center gap-3">
+          <Loader2 className="size-5 shrink-0 animate-spin text-primary" aria-hidden />
+          <span className="text-pretty">{metin}</span>
+        </div>
+        {onAtla && (
+          <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+            <span className="text-pretty text-xs text-muted-foreground">Kaliteli çizim için birkaç dakika sürebilir.</span>
+            <button
+              type="button"
+              onClick={onAtla}
+              className="shrink-0 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Beklemeden başla
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -134,8 +134,27 @@ function gecersizKacislariOnar(json: string) {
   });
 }
 
+// Model uzun yanıtların sonunda bazen kapanış parantezlerini eksik bırakıyor ("]}" yerine "]}]}");
+// metni dizeleri hesaba katarak tarar ve açık kalan parantezleri doğru sırayla kapatır.
+function parantezleriTamamla(json: string) {
+  const yigin: string[] = [];
+  let dizede = false;
+  for (let i = 0; i < json.length; i++) {
+    const k = json[i];
+    if (dizede) {
+      if (k === "\\") i++;
+      else if (k === '"') dizede = false;
+    } else if (k === '"') dizede = true;
+    else if (k === "{") yigin.push("}");
+    else if (k === "[") yigin.push("]");
+    else if ((k === "}" || k === "]") && yigin[yigin.length - 1] === k) yigin.pop();
+  }
+  return dizede || !yigin.length ? json : json + yigin.reverse().join("");
+}
+
 function jsonDene<T>(metin: string): T | undefined {
-  for (const aday of [metin, gecersizKacislariOnar(metin)]) {
+  const onarilmis = gecersizKacislariOnar(metin);
+  for (const aday of [metin, onarilmis, parantezleriTamamla(metin), parantezleriTamamla(onarilmis)]) {
     try {
       return JSON.parse(aday) as T;
     } catch {}

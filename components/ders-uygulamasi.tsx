@@ -12,6 +12,7 @@ import { useOynatici } from "@/hooks/use-oynatici";
 import { ANAHTARLAR, oku, sil, yaz } from "@/lib/depolama";
 import type { HazirGorsel } from "@/lib/gorsel-donustur";
 import { birlesikGorselAl } from "@/lib/ogretmen-cizim";
+import { cizimKalitesiniYukselt } from "@/lib/cizim-kalitesi";
 import {
   ILLUSTRASYON_PAKETI,
   illustrasyonGerekenSahneler,
@@ -85,6 +86,10 @@ export default function DersUygulamasi() {
 
   const kayitRef = useRef<KayitliDers | null>(null);
   const dersNesliRef = useRef(0);
+  const kaliteNesliRef = useRef(0);
+  const kaliteAtlaRef = useRef<(() => void) | null>(null);
+  const [kaliteAtlanabilir, setKaliteAtlanabilir] = useState(false);
+  const kaliteyiAtla = useCallback(() => kaliteAtlaRef.current?.(), []);
   const bekleyenIllustrasyonRef = useRef(new Map<number, IllustrasyonKatmani[]>());
   const bekleyenleriUygulaRef = useRef<() => void>(() => {});
 
@@ -250,6 +255,8 @@ export default function DersUygulamasi() {
 
   const anlatimIste = useCallback(
     async (yeniKonu: Konu, metin: string, altKonular: string[] = []) => {
+      const nesil = ++kaliteNesliRef.current;
+      kaliteAtlaRef.current?.();
       setHata(null);
       setTest(null);
       if (mobilMi()) setKenarAcik(false);
@@ -273,19 +280,49 @@ export default function DersUygulamasi() {
         });
         const veri = (await yanit.json()) as AnlatYaniti;
         if ("hata" in veri) {
-          setHata(veri.hata);
+          if (nesil === kaliteNesliRef.current) setHata(veri.hata);
           return;
         }
+        if (nesil !== kaliteNesliRef.current) return;
+
+        // Ders başlamadan önce Astra her sahnenin çizimini puanlar, 8/10'un altındakileri yeniden çizer ve tekrar kontrol eder.
+        let atlandi = false;
+        const atla = new Promise<null>((resolve) => {
+          kaliteAtlaRef.current = () => {
+            atlandi = true;
+            resolve(null);
+          };
+        });
+        setKaliteAtlanabilir(true);
+        const iyilestirilmis = await Promise.race([
+          cizimKalitesiniYukselt(veri.sahneler, {
+            seviye,
+            ders: yeniKonu.ders,
+            uniteBaslik: yeniKonu.baslik,
+            ilerleme: (m) => {
+              if (nesil === kaliteNesliRef.current && !atlandi) setYukleniyor(m);
+            },
+            gecerli: () => nesil === kaliteNesliRef.current && !atlandi,
+          }).catch(() => null),
+          atla,
+        ]);
+        if (nesil !== kaliteNesliRef.current) return;
+        const sahneler = iyilestirilmis ?? veri.sahneler;
+
         setKonu(yeniKonu);
         setKonuMetni(metin);
-        const kayit: KayitliDers = { konu: yeniKonu, metin, sahneler: veri.sahneler };
+        const kayit: KayitliDers = { konu: yeniKonu, metin, sahneler };
         yaz(ANAHTARLAR.ders, kayit);
-        oynatici.yukle(veri.sahneler);
+        oynatici.yukle(sahneler);
         illustrasyonlariIste(kayit);
       } catch {
-        setHata("Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.");
+        if (nesil === kaliteNesliRef.current) setHata("Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.");
       } finally {
-        setYukleniyor(null);
+        if (nesil === kaliteNesliRef.current) {
+          kaliteAtlaRef.current = null;
+          setKaliteAtlanabilir(false);
+          setYukleniyor(null);
+        }
       }
     },
     [ogretmenModu, seviye, oynatici, illustrasyonlariIste],
@@ -559,7 +596,7 @@ export default function DersUygulamasi() {
           />
           <KalemKatmani apiRef={apiRef} canliRef={oynatici.canliRef} />
           {!oynatici.sahneler.length && !yukleniyor && <BosTahtaIpucu kitapVar={uniteler.length > 0} />}
-          {yukleniyor && <TahtaYukleniyor metin={yukleniyor} />}
+          {yukleniyor && <TahtaYukleniyor metin={yukleniyor} onAtla={kaliteAtlanabilir ? kaliteyiAtla : undefined} />}
           {oynatici.gorev && (
             <GorevKarti
               gorev={oynatici.gorev}
