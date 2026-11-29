@@ -29,6 +29,7 @@ import type {
   HazirSahneAksiyonu,
   HucreKesitiSablonu,
   HucreOrganeli,
+  IllustrasyonResimAksiyonu,
   IkonIzgarasiOge,
   KuvvetDengesiKuvvet,
   KuvvetDengesiSablonu,
@@ -37,6 +38,7 @@ import type {
   OptikDuzenekSablonu,
   PiramitKatmani,
   PiramitSablonu,
+  ResimEtiketi,
   Sahne,
   Seviye,
   TabloAksiyonu,
@@ -54,15 +56,7 @@ import type {
   ZamanOlayi,
 } from "@/lib/types";
 import { gorselKimlikleriniAyir } from "@/lib/types";
-import {
-  ILLUSTRASYON_PAKETI,
-  KALITE_ESIGI,
-  YEDEK_SEMA_GORSEL,
-  type IllustrasyonIstegiSahnesi,
-  type KaliteDegerlendirmesi,
-  type KaliteIstegiSahnesi,
-  type SahneIllustrasyonu,
-} from "@/lib/sahne-cesitlilik";
+import { YEDEK_SEMA_GORSEL } from "@/lib/sahne-cesitlilik";
 
 export const maxDuration = 300;
 
@@ -73,59 +67,18 @@ const SEVIYE_ACIKLAMA: Record<Seviye, string> = {
   universite: "Üniversite öğrencisi: akademik terminoloji, ispat/gerekçe ve ileri bağlantılarla anlatım.",
 };
 
-const SVG_TEMEL_KURALLAR = `   SVG kuralları:
-   - viewBox='0 0 800 460'; tüm şekil ve yazılar x 40-760, y 40-420 içinde; tek tırnak kullan.
-   - İzinli etiketler: defs, marker, linearGradient/radialGradient (+stop), symbol, use (yalnızca href='#id'), path, circle, ellipse, rect, line, polyline, polygon, text, tspan, g (script, foreignObject, image, iframe, on*, dış href YASAK).
-   - TAHTA MOTORU: SVG'n tahtada el çizimi stiliyle yeniden çizilir ve değerlendirici de bu hâli görür. Desteklenenler: fill/stroke/stroke-width/opacity/fill-opacity/stroke-opacity/font-size/font-weight/text-anchor/stroke-dasharray (nitelik, style='...' veya <g> üzerinden kalıtım), hsl() renkleri, rect rx (yuvarlak köşe), font-weight='bold', çok satırlı yazı için <tspan x='..' dy='1.2em'>, tekrarlanan nesne (ağaç, pencere, asker) için <defs><g id='agac'>…</g></defs> + <use href='#agac' x='..' y='..'/>. stroke vermediğin dolgulu şekil KONTURSUZ çizilir (gölge/ışık lekesi için ideal); ana nesnelere stroke='#1e1e1e' ver. Gölge, su, cam gibi yarı saydam katmanlar için fill-opacity='0.3-0.6' kullan. Gradyan tek renge (orta ton) indirgenir; filter, mask, clipPath ve pattern çizilmez.
-   - HAZIR NESNE KİTAPLIĞI: Tahta motorunda özenle çizilmiş hazır nesneler var; tanımlamadan doğrudan <use href='#ikon-AD' x='..' y='..' width='..'/> ile çağır (x,y sol üst köşe, width = kare boyut, 40-200; fill='#hex' ana dolguyu, stroke='#hex' ana konturu değiştirir). AD: gunes, bulut, yagmur, dunya, dag, agac, yaprak, kalp, akciger, noron, dna, mikroskop, pil, ampul, direnc, anahtar, miknatis, disli, merdiven, kopru, kalkan, kitap, kalem, parsomen, saat, ev, bayrak, insan, terazi, beher, atom, damla, simsek, yildiz, termometre, pusula. Bunları güneş, bulut, yağmur damlası, ağaç, ev, insan figürü, deney kabı gibi YAN/BAĞLAM nesneleri için kullan; sahnenin ANA nesnesini (volkan kesiti, yaprak yapısı, kale, organ) kendin path ile ayrıntılı çiz. Bir sahnede en fazla 5 hazır nesne.
-   - EL ÇİZİMİ TARAMA: Kesit, gölge, toprak, kaya katmanı veya vurgu alanı için şekle data-dolgu='tarama' (eğik çizgi), 'capraz' (kafes), 'nokta' veya 'zikzak' ver (fill rengi tarama rengi olur, ör. fill='#f08c00'); tahtada öğretmenin tebeşir taraması gibi görünür. Bir sahnede 1-3 tarama alanı yeter.
-   - Oklar için <defs><marker id='ok' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1 L10 5 L0 9 z' fill='#1e1e1e'/></marker></defs> tanımlayıp marker-end='url(#ok)' / marker-start='url(#ok)' kullan; elle ok üçgeni tekrarlama.
-   - Pastel dolgular (#e7f5ff, #fff3bf, #ebfbee, #fff0f6, #f3f0ff, #fff4e6), stroke='#1e1e1e', stroke-width='2-3', yardımcı çizgide stroke-dasharray='6 6'; etiketler 18-24 font-size, max ~28 karakter. Yazı boyutları tahtada üç kademeye oturur: etiket (~20), vurgu (~26), ana vurgu/başlık kelimesi (30+); hiyerarşiyi bu üç boyutla kur.
-   - Nesneleri tanınır ve DETAYLI çiz: path ile gerçekçi siluetler (gövde, kanat, yaprak damarları, dağ sırtları, dalga, pencereli bina, direkli gemi, eklemli insan figürü), zemin çizgisi, gökyüzü/ufuk, gölge ve doku çizgileri gibi bağlam ögeleri; her önemli parçayı kısa bir etiket ve okla adlandır. Tek bir daire/kutu ile geçiştirilmiş nesne KABUL EDİLMEZ.`;
+const ILLUSTRASYON_RESIM_KURALLARI = `   İLLÜSTRASYON RESMİ NASIL İSTENİR (sen SVG çizmezsin; resmi ücretsiz bir Resim AI üretir ve tahtada kalemle çiziliyormuş gibi canlandırılır):
+   - İlk vuruşta "resimTarifi" ZORUNLU: 8-30 kelimelik KISA İNGİLİZCE tek cümle. Yalnızca görünen nesneleri, kesiti/olay anını ve kompozisyonu anlat (ör. "cross-section of a volcano with magma chamber, central vent, crater and ash cloud, side view"). Tarife yazı, harf, sayı, etiket, renk paleti, çizim stili veya "whiteboard" kelimesi KOYMA; stil sunucuda eklenir.
+   - "etiketler": resmin parçalarını adlandıran Türkçe kısa etiketler (en fazla ~3 kelime, düz metin). xYuzde/yYuzde etiketin resim üzerindeki konumu (5-95; sol üst 0,0), hedefXYuzde/hedefYYuzde okun göstereceği parçanın tahmini konumu. Etiketleri parçanın yanındaki boş kenarlara koy; iki etiketi aynı yere koyma.
+   - Aynı "gorsel" kimliğiyle sonraki vuruşlarda resimTarifi YAZMA; yalnızca o vuruşta anlatılan parçanın 1-3 yeni etiketini gönder. Resim bir kez üretilir, etiketler anlatımla birlikte eklenir.
+   - Bir sahnede en fazla 1 illustrasyon_resim bloğu olsun. Peygamberleri, sahabeleri ve kutsal kişileri tarif etme.`;
 
-const CIZIM_USTALIGI = `TAHTA ÇİZİM USTALIĞI (her illüstrasyonda ZORUNLU — gerçek bir öğretmen tahtada anlattığının resmini çizerek anlatır):
-- ÖNCE DÜŞÜN, SONRA ÇİZ: Çizmeden önce zihninde şunu tasarla: (1) öğrenci bu resme bakınca hangi fikri anlamalı? (2) bu fikri en iyi anlatan somut sahne/nesne/kesit/olay anı ne? (3) ana nesne nerede, ne büyüklükte, yan ögeler nerede? (4) hangi parçalar hangi söz söylenirken belirecek? (5) hangi 2-4 anahtar kelime vurgu yazısı olarak tahtaya yazılacak? Rastgele, konuyla ilgisi zayıf veya süs amaçlı çizim YAPMA.
-- KOMPOZİSYON: 800×460 alanın en az %70'ini kullan; ana nesne büyük ve odakta (genişliğin ~%40-60'ı), yan ögeler dengeli dağılsın; boş köşe ve sıkışık küme olmasın. Ögeler, etiketler ve oklar birbirinin üstüne binmesin.
-- DETAY: Ana resim (tüm katmanlar toplamı) en az 20-40 şekil ögesinden oluşsun. Nesnelerin karakteristik parçalarını çiz (ör. kalp: 4 odacık, kapakçıklar, damarlar; kale: burçlar, mazgallar, kapı, bayrak; volkan: magma odası, baca, krater, lav, kül bulutu). Doku/gölge için ince ikincil çizgiler (stroke-width 1-1.5) kullan.
-- ÖĞRETMEN GİBİ YAZ: Çizimi kısa yazılarla destekle: parça etiketleri, oklu açıklamalar, önemli kavram için renkli ve kalın (font-weight='bold') bir vurgu kelimesi ya da kısa ifade (en fazla ~4 kelime), gerekirse sayı/değer. Vurgu yazısını pastel dolgulu yuvarlatılmış kutu (rect rx='8') içine koyabilirsin. Uzun cümle, paragraf veya sahne başlığı YAZMA.
-- ANLAM TAŞIYAN RENK: Renkleri rastgele değil anlamla kullan (ör. sıcak/enerji turuncu, su/soğuk mavi, canlı/bitki yeşil, tehlike/dikkat kırmızı); bir sahnede 3-5 renk yeter.
-- HAREKET VE SÜREÇ: Süreç, akış, kuvvet, göç, dolaşım gibi değişimleri oklarla ve gerekiyorsa data-anim ile canlandır.
-- DOĞRULUK: Bilimsel, tarihî ve coğrafi olarak doğru çiz (organlar doğru yerde, oklar doğru yönde, tarih/yer adları doğru).
-- KATMAN UYUMU: Her katman o vuruşta söylenen şeyi gösterir; ilk katman zemin + ana nesneyi kurar, sonrakiler etiket, ok, detay, vurgu yazısı ve hareket ekler. Tüm katmanlar bitince ortaya tek, bütünlüklü ve kusursuz bir resim çıkmalı.
-- SON KONTROL: Göndermeden önce çizimi zihninde bu ölçütlere göre 10 üzerinden puanla; 8'in altındaysa eksikleri tamamlayıp yeniden çiz.`;
-
-const CIZIM_PUANLAMA = `PUANLAMA ÖLÇÜTÜ (10 üzerinden; her madde 0-2 puan):
-1) Konuya özgülük ve anlam: resim sahnenin konusunu doğrudan anlatıyor mu, öğrenci bakınca konuyu anlar mı? (genel ikon/kutu-ok şeması veya süs çizim → 0)
-2) Detay ve tanınırlık: nesneler karakteristik parçalarıyla, gerçekçi siluetlerle çizilmiş mi? (tek daire/kutu ile geçiştirme → 0)
-3) Kompozisyon ve okunabilirlik: alan dengeli ve dolu mu, çakışan yazı/şekil, taşan öge veya boş köşe yok mu?
-4) Öğretici yazı ve oklar: etiketler, oklar ve kısa vurgu yazıları anlatımı destekliyor mu, sözlerle eş zamanlı mı?
-5) Doğruluk ve bütünlük: bilimsel/tarihî doğru mu, katmanlar birleşince tek bir kusursuz resim oluşuyor mu?
-KALİBRASYON (puanı bu örneklere göre ver):
-- 4 ve altı: konu tanınmıyor; birkaç kutu/daire ve yazı; ana nesne düz bir dikdörtgen veya tek bir şekil.
-- 6: konu anlaşılıyor ama ana nesne sade bir silüet (ör. düz sarı üçgen volkan, tek parça yeşil yaprak lekesi); iç yapı, doku ve bağlam (zemin, gökyüzü, ölçek) yok; az etiket.
-- 8: ders kitabı kalitesi: ana nesne karakteristik iç parçalarıyla (ör. volkan: kesitte kayaç katmanları, magma odası, baca, krater, lav akıntısı, kül bulutu; yaprak: damarlar, stoma, kloroplast büyüteci) ve doku çizgileriyle çizilmiş, bağlam ögeleri var, her önemli parça gösterge çizgili etiketle adlandırılmış, yazılar kutularına sığıyor ve hiçbir şey çakışmıyor.
-- 10: 8'in tüm özelliklerine ek olarak süreç ok/animasyonlarla canlı, renkler anlamlı ve kompozisyon tam dengeli.
-Ana nesnesi tek bir şekilden (üçgen, daire, düz blob) oluşan çizim en fazla 6 alır.`;
-
-const SVG_EK_KURALLAR = `   - Etiket yazıları birbirinden ve çizgilerden en az 8 birim uzak olsun; yazı bir şeklin üstüne denk geliyorsa arkasına beyaz/pastel dolgulu küçük bir rect koy.
-   - YAZI GENİŞLİĞİ HESABI: bir yazının genişliği ≈ karakter sayısı × font-size × 0.58. Yazıyı kutuya koyuyorsan kutuyu bu genişlik + 24 birim yap ve yazıyı text-anchor='middle' ile kutunun tam ortasına yerleştir (kutu yüksekliği font-size + 14). Yazı tahtanın dışına taşmasın: text-anchor='start' ise x + genişlik ≤ 760 olmalı.
-   - Etiket ile işaret ettiği parça arasına ince bir gösterge çizgisi/ok koy; etiketi parçanın tam üstüne yazma.
-   - DERS KİTABI ETİKET DÜZENİ (çakışmayı önler): Ana çizimi orta bölgeye (yaklaşık x 180-580) kur; parça etiketlerini ve vurgu kutularını sol sütuna (x 40-170, text-anchor='start') ve sağ sütuna (x 600-760) alt alta, aralarında en az 46 birim olacak şekilde diz; her etiketi ince bir gösterge çizgisiyle (stroke-width 1.5, ucunda küçük bir circle r='3') ilgili parçaya bağla. Gösterge çizgileri birbirini kesmesin, oklar ve çizgiler yazıların üstünden geçmesin. Manzara/olay sahnelerinde de etiketleri gökyüzü veya zemin gibi boş alanlara koy.`;
-
-const DETAY_ESIGI = 22;
-
-const SVG_EK_KURALLAR_DEVAMI = `   - ÖLÇÜLEBİLİR DETAY: bir sahnenin tüm katmanları toplamında en az ${DETAY_ESIGI} çizim ögesi (path, circle, ellipse, rect, line, polyline, polygon; text sayılmaz) bulunmalı.
-   - Hareket/süreç animasyonunda nesne+etiketi <g data-anim='...'> içine al: 'kay' (data-dx, data-dy, data-ivme='hizlan'|'yavasla'|'sabit'), 'yol' (data-yol='M0 0 ...', data-yonelim='evet'), 'gidipgel' (data-dx, data-dy), 'salin' (data-merkez='x y', data-aci), 'don' (data-merkez='x y', data-yon='-1'), 'nabiz', 'akis' (çizgi/tel üstünde akan kesik). Sabit yazılar <g> dışında kalsın; en fazla 2-3 animasyon grubu.`;
-
-const SVG_KURALLARI = `${SVG_TEMEL_KURALLAR}\n${SVG_EK_KURALLAR}\n${SVG_EK_KURALLAR_DEVAMI}\n${CIZIM_USTALIGI}`;
-
-const cizimOgesiSayisi = (svgler: string[]) =>
-  svgler.reduce((t, s) => t + (s.match(/<\s*(path|circle|ellipse|rect|line|polyline|polygon|use)\b/gi)?.length ?? 0), 0);
+const SVG_YEDEK_KURALLARI = `   Yalnızca hiçbir blok uymuyorsa ve çizim birkaç basit şekilden ibaretse (sayı doğrusu, basit işaretleme) kullan: viewBox='0 0 800 460', tek tırnak; path, circle, ellipse, rect, line, polyline, polygon, text, g kullan (script, image, foreignObject, on* YASAK); en fazla ~12 öge.`;
 
 const GORSEL_KURALLARI = `TAHTA ÇİZİM KURALLARI (ÇOK ÖNEMLİ):
-- Tahtaya çizimleri yalnızca aşağıdaki görsel bloklarla "aksiyonlar" içinde ekle. Ölçü/konum doğruluğu gereken içerikte (Türkiye haritası, fonksiyon grafiği, geometrik şekil, fen düzeneği) yapısal bloklar ZORUNLUDUR; konunun kendisini resmeden sahneye özel çizimler için 8) illustrasyon kullan.
+- Tahtaya çizimleri yalnızca aşağıdaki görsel bloklarla "aksiyonlar" içinde ekle. Ölçü/konum doğruluğu gereken içerikte (Türkiye haritası, fonksiyon grafiği, geometrik şekil, fen düzeneği) yapısal bloklar ZORUNLUDUR; konunun kendisini resmeden sahneye özel resimler için 8) illustrasyon_resim kullan.
 - Her aksiyonun "gorsel" alanı bir blok kimliğidir (ör. "geo1", "ak1", "il1", "f1"). Aynı kimliği sonraki vuruşlarda tekrar kullanınca o bloğa yeni parça/satır/olay/katman eklenir. Bir sahnede en fazla 3 blok olsun; yerleşimi uygulama otomatik yapar (ana görsel solda, formul_ve_not sağda).
-- SEÇİM: Önce içeriğin doğasına bak. Türkiye/il/bölge → 1; fonksiyon/grafik → 2; geometrik şekil → 3; kesin fen düzeneği (eğik düzlem, devre, optik, kuvvet, atom, tepkime kabı, hücre) → 7. Kronoloji → 5, çok ölçütlü karşılaştırma → 6, algoritma/soyut neden-sonuç zinciri → 4. Bunların dışında kalan ya da somut bir nesne, mekân, olay, canlı, doğa olayı, makine veya kişi anlatan HER sahnede 8) illustrasyon ile o sahneye özel bir resim çiz. Kalıp şablonu (ikon_izgarasi, piramit, venn, terazi, akis_semasi) içeriğe gerçekten uymuyorsa zorlama; illüstrasyon çiz.
+- SEÇİM: Önce içeriğin doğasına bak. Türkiye/il/bölge → 1; fonksiyon/grafik → 2; geometrik şekil → 3; kesin fen düzeneği (eğik düzlem, devre, optik, kuvvet, atom, tepkime kabı, hücre) → 7. Kronoloji → 5, çok ölçütlü karşılaştırma → 6, algoritma/soyut neden-sonuç zinciri → 4. Bunların dışında kalan ya da somut bir nesne, mekân, olay, canlı, doğa olayı, makine veya kişi anlatan sahnede 8) illustrasyon_resim ile o sahneye özel bir resim iste. Kalıp şablonu (ikon_izgarasi, piramit, venn, terazi, akis_semasi) içeriğe gerçekten uymuyorsa zorlama; illustrasyon_resim kullan.
 BLOKLAR:
 1) turkiye_haritasi (Türkiye, iller, bölgeler, coğrafi dağılım — ZORUNLU):
    {"tip":"turkiye_haritasi","gorsel":"h1","vurgulananIller":[{"plaka":6,"ad":"Ankara","renk":"#e03131","etiket":"Başkent"}],"bolgeRenkleri":{"ic-anadolu":"#fff3bf"},"baglantiOklari":[{"neredenPlaka":34,"nereyePlaka":6,"etiket":"göç"}]}
@@ -159,33 +112,31 @@ BLOKLAR:
    - venn: {"tip":"hazir_sahne","gorsel":"hs1","sablon":"venn","baslik":"Kümeler","kumeler":[{"ad":"A","elemanlar":["1","2"]},{"ad":"B","elemanlar":["2","3"]}],"kesisim":["2"],"evrensel":"E"}
    - ikon_izgarasi: {"tip":"hazir_sahne","gorsel":"hs1","sablon":"ikon_izgarasi","baslik":"Adımlar","sutunSayisi":3,"ogeler":[{"ikon":"gunes","baslik":"Buharlaşma","altMetin":"Isı"},{"ikon":"bulut","baslik":"Yoğuşma"}]}
      İzinli ikon adları: gunes, bulut, yagmur, dunya, dag, agac, yaprak, kalp, akciger, noron, dna, mikroskop, pil, ampul, direnc, anahtar, miknatis, disli, merdiven, kopru, kalkan, kitap, kalem, parsomen, saat, ev, bayrak, insan, terazi, beher, atom, damla, simsek, yildiz, termometre, pusula.
-8) illustrasyon (SAHNEYE ÖZEL ÇİZİM — konuyu resmet: olay yeri, savaş meydanı, deney ortamı, canlı/organ kesiti, doğa olayı, manzara, makine, karakterler ve konuşma balonları, şiirin imgesi, dize/cümle işaretleme, sayı doğrusu, sarkaç/atış animasyonu):
-   {"tip":"illustrasyon","gorsel":"il1","svg":"<svg viewBox='0 0 800 460'>...</svg>"}
-   KATMAN KATMAN KUR: aynı "gorsel" kimliğiyle sonraki vuruşlarda YENİ bir <svg> katmanı gönder; her katman YALNIZCA o vuruşta eklenen parçaları içerir ve öncekilerin üstüne çizilir (ilk katman zemin + ana nesne, sonrakiler etiket, ok, detay, hareket). Önceki katmanları tekrar gönderme.
-${SVG_KURALLARI}
+8) illustrasyon_resim (SAHNEYE ÖZEL RESİM — olay yeri, savaş meydanı, deney ortamı, canlı/organ kesiti, doğa olayı, manzara, makine, karakterler):
+   İlk vuruş: {"tip":"illustrasyon_resim","gorsel":"il1","resimTarifi":"cross-section of a green leaf with veins, stomata and sunlight rays falling on it","etiketler":[{"metin":"Yaprak damarı","xYuzde":14,"yYuzde":28,"hedefXYuzde":40,"hedefYYuzde":45}]}
+   Sonraki vuruşlar: {"tip":"illustrasyon_resim","gorsel":"il1","etiketler":[{"metin":"Stoma","xYuzde":86,"yYuzde":78,"hedefXYuzde":62,"hedefYYuzde":70}]}
+${ILLUSTRASYON_RESIM_KURALLARI}
+8b) geometri_ve_diyagram (ÇOK NADİR basit yedek; mümkünse kullanma): {"tip":"geometri_ve_diyagram","gorsel":"d1","svg":"<svg viewBox='0 0 800 460'>...</svg>"}
+${SVG_YEDEK_KURALLARI}
 9) formul_ve_not (Formül ve kısa el yazısı not — sağ yardımcı alan):
    {"tip":"formul_ve_not","gorsel":"f1","latex":"F = m \\\\cdot a","not":"kısa el yazısı not","renk":"formul","altiCizili":true}
    "latex" içine SADECE matematik yaz (JSON'da \\\\ kaçışı ile); düz açıklama "not" alanına gider; "not" içine renk adı yazma.
 10) vurgula: {"tip":"vurgula","gorsel":"h1"} → daha önce çizilmiş bloğu lazer halkasıyla gösterir.
 Renkler: "#hex" veya "baslik" (lacivert), "formul" (mor), "vurgu" (kırmızı), "sonuc" (yeşil), "normal" (siyah).
-YAZI ALANLARI: "not", "etiket", "altEtiket", "ad", "baslik", "aciklama", "satirlar", "yonerge", "miniSoru" ve SVG <text> DÜZ METİNDİR; LaTeX, $ veya ^{ } / _{ } yazma, Unicode kullan (x², v₀, F₁, 30°, Δx, √2, π, ½, ≤, →, ⊥).`;
+YAZI ALANLARI: "not", "etiket", "altEtiket", "ad", "baslik", "aciklama", "satirlar", "yonerge", "miniSoru", etiketler[].metin ve SVG <text> DÜZ METİNDİR; LaTeX, $ veya ^{ } / _{ } yazma, Unicode kullan (x², v₀, F₁, 30°, Δx, √2, π, ½, ≤, →, ⊥).`;
 
 const YARATICI_TAHTA = `YARATICI TAHTA ANLATIMI (HER DERSTE ZORUNLU):
 - Her ders görselleştirilir. Sözel derslerde de (edebiyat, tarih, felsefe, din, dil bilgisi, yabancı dil) asla yalnızca yazıyla anlatma; her ana fikrin tahtada bir görsel karşılığı olsun.
-- Tahtayı boş bırakma: sahnenin konuyu tanıtan ilk vuruşu hariç HER vuruşta en az bir aksiyon olsun (yeni parça, satır, düğüm, olay, not veya vurgula). "Bak", "gördüğün gibi", "burada", "tahtada" diyorsan o anda tahtada gerçekten bir çizim olmalı. Her aksiyonun "tip" ve "gorsel" alanını mutlaka yaz; farklı tipteki bloklara AYNI "gorsel" kimliğini verme (ör. geometri "geo1", not "f1"). Her sahnede en az bir ana görsel blok (turkiye_haritasi, matematik_grafigi, geometri, akis_semasi, zaman_cizelgesi, tablo, hazir_sahne veya illustrasyon) olsun. Sahneyi yalnızca formul_ve_not ile geçirme.
-- Adım adım kur: aynı "gorsel" kimliğine sonraki vuruşlarda yeni nokta, yükseklik, düğüm, olay, satır veya SVG katmanı ekleyerek resmi anlatımla birlikte büyüt.
+- Tahtayı boş bırakma: sahnenin konuyu tanıtan ilk vuruşu hariç HER vuruşta en az bir aksiyon olsun (yeni parça, satır, düğüm, olay, not veya vurgula). "Bak", "gördüğün gibi", "burada", "tahtada" diyorsan o anda tahtada gerçekten bir çizim olmalı. Her aksiyonun "tip" ve "gorsel" alanını mutlaka yaz; farklı tipteki bloklara AYNI "gorsel" kimliğini verme (ör. geometri "geo1", not "f1"). Her sahnede en az bir ana görsel blok (turkiye_haritasi, matematik_grafigi, geometri, akis_semasi, zaman_cizelgesi, tablo, hazir_sahne veya illustrasyon_resim) olsun. Sahneyi yalnızca formul_ve_not ile geçirme.
+- Adım adım kur: aynı "gorsel" kimliğine sonraki vuruşlarda yeni nokta, yükseklik, düğüm, olay, satır veya resim etiketi ekleyerek resmi anlatımla birlikte büyüt.
 - SAHNEYE ÖZEL ÇİZİM VE ÇEŞİTLİLİK (ZORUNLU):
   • Her sahnenin ana görseli O SAHNENİN konusuna özel olsun; öğrenci tahtaya bakınca hangi konunun anlatıldığını resimden anlayabilmeli.
   • Art arda iki sahnede aynı ana blok tipini veya aynı hazir_sahne şablonunu kullanma (içeriğin zorunlu kıldığı harita, grafik, geometri ve fen düzenekleri hariç).
   • ikon_izgarasi, piramit, venn ve terazi şablonlarının her birini bir derste EN FAZLA BİR KEZ kullan; akis_semasi en fazla iki sahnede olsun.
-  • Sahnelerin en az yarısında illustrasyon bulunsun; sözel derslerde de (tarihî olayın mekânı, şiirin imgesi, hikâyenin karakterleri, felsefi düşünce deneyinin sahnesi).
-  • Bir illüstrasyonu başka sahnede renk veya etiket değiştirerek tekrar etme; her illüstrasyonun nesneleri ve kompozisyonu farklı olsun.
-- Soyutu somutlaştır: karşıtlık için terazi, hiyerarşi için piramit, ortak/farklı özellikler için venn, dönemler için zaman_cizelgesi, kıyas için tablo; ama konu somut bir şeyse önce onu illustrasyon ile resmet.
-- İllüstrasyon örneği (fotosentez; aynı "il1" kimliğiyle katman katman):
-  v2 yaprak ve güneş → {"tip":"illustrasyon","gorsel":"il1","svg":"<svg viewBox='0 0 800 460'><line x1='60' y1='400' x2='740' y2='400' stroke='#1e1e1e' stroke-width='2'/><circle cx='130' cy='110' r='46' fill='#fff3bf' stroke='#f08c00' stroke-width='3'/><path d='M320 390 Q380 150 600 170 Q590 360 320 390 Z' fill='#ebfbee' stroke='#2f9e44' stroke-width='3'/><path d='M320 390 L570 200' stroke='#2f9e44' stroke-width='2'/><text x='470' y='430' text-anchor='middle' font-size='22' fill='#2f9e44'>Yaprak</text><text x='130' y='190' text-anchor='middle' font-size='20' fill='#f08c00'>Güneş</text></svg>"}
-  v3 ışık ve su → {"tip":"illustrasyon","gorsel":"il1","svg":"<svg viewBox='0 0 800 460'><defs><marker id='ok' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1 L10 5 L0 9 z' fill='#f08c00'/></marker></defs><g data-anim='akis'><path d='M175 140 L390 260' stroke='#f08c00' stroke-width='3' stroke-dasharray='10 8' marker-end='url(#ok)'/></g><text x='250' y='170' font-size='20' fill='#f08c00'>Işık enerjisi</text><path d='M250 400 L360 340' stroke='#1971c2' stroke-width='3' marker-end='url(#ok)'/><text x='170' y='380' font-size='20' fill='#1971c2'>H₂O</text></svg>"}
-  v4 gaz alışverişi → {"tip":"illustrasyon","gorsel":"il1","svg":"<svg viewBox='0 0 800 460'><defs><marker id='ok' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1 L10 5 L0 9 z' fill='#1e1e1e'/></marker></defs><path d='M720 110 L590 190' stroke='#1e1e1e' stroke-width='3' marker-end='url(#ok)'/><text x='680' y='90' font-size='20'>CO₂ girer</text><path d='M600 280 L720 330' stroke='#2f9e44' stroke-width='3' marker-end='url(#ok)'/><text x='640' y='370' font-size='20' fill='#2f9e44'>O₂ çıkar</text></svg>"}
-  DİKKAT: Bu örnek yalnızca katman katman kurma BİÇİMİNİ gösterir ve bilerek kısadır. Senin çizimlerin "TAHTA ÇİZİM USTALIĞI" kurallarına göre çok daha detaylı olmalı (yaprak damarları, gövde, kökler, toprak, stoma kesiti, ışık ışınları, vurgu yazısı kutusu vb.).`;
+  • Somut bir nesne, mekân, olay veya canlı anlatan sahnelerde illustrasyon_resim kullan; sözel derslerde de (tarihî olayın mekânı, şiirin imgesi, hikâyenin karakterleri).
+  • Bir resimTarifi'ni başka sahnede tekrar etme; her resmin nesneleri ve kompozisyonu farklı olsun.
+- Soyutu somutlaştır: karşıtlık için terazi, hiyerarşi için piramit, ortak/farklı özellikler için venn, dönemler için zaman_cizelgesi, kıyas için tablo; ama konu somut bir şeyse önce onu illustrasyon_resim ile göster.
+- İllüstrasyon örneği (fotosentez; aynı "il1" kimliği): v2 → {"tip":"illustrasyon_resim","gorsel":"il1","resimTarifi":"a green plant leaf in sunlight with roots in soil, sun in the upper left corner","etiketler":[{"metin":"Yaprak","xYuzde":80,"yYuzde":20,"hedefXYuzde":60,"hedefYYuzde":40}]}; v3 → {"tip":"illustrasyon_resim","gorsel":"il1","etiketler":[{"metin":"Işık enerjisi","xYuzde":30,"yYuzde":12,"hedefXYuzde":22,"hedefYYuzde":22}]}`;
 
 const OGRETMEN_KIMLIGI = `KİMLİĞİN: Konusuna hâkim, sabırlı, sıcak ve güven veren deneyimli bir Türk öğretmensin. Karşında tek bir öğrenci var; ona doğrudan "sen" diye hitap ederek gerçek bir sınıf öğretmeni gibi ders anlatırsın. Bir yapay zekâ, asistan veya sunucu gibi değil, öğretmen gibi konuşursun.`;
 
@@ -208,7 +159,7 @@ const CIZIM_STILI = `ÖĞRETMEN ÇİZİM STİLİ (gerçek bir öğretmenin tahta
 - Sahne başlığını uygulama OTOMATİK yazar: sadece başlığın tanıtıldığı vuruşta başlık tahtanın ortasına büyük yazılır, ilk çizim gelince başlık yukarı kayar. Bu yüzden başlığı formul_ve_not veya başka blokların içinde ASLA tekrar yazma. Sahnenin ilk vuruşu konuyu tanıtıyorsa "aksiyonlar": [] bırak.
 - Yerleşim düzenini bloklar otomatik sağlar; farklı bloklar arasında renk kodlamasını tutarlı tut: yeni terim/tanım "baslik", formül "formul", dikkat/tuzak/sık hata "vurgu", sonuç/cevap "sonuc", ara adımlar "normal". Aynı kavram ders boyunca hep aynı renkte kalsın.
 - Bir vuruşta tek fikir: bir formül satırı, bir düğüm/bağlantı, bir olay kartı, bir kuvvet oku veya bir değerin yerine konması. Çözümü satır satır, her satırda tek işlem yaparak yaz; ara adımı atlama.
-- İlişkileri akis_semasi, kıyasları tablo, evre/tarihleri zaman_cizelgesi, geometrik şekilleri geometri, fen düzenekleri ve metaforları hazir_sahne ile kur; konunun kendisini (nesne, mekân, olay, canlı, kişi) illustrasyon ile resmet.
+- İlişkileri akis_semasi, kıyasları tablo, evre/tarihleri zaman_cizelgesi, geometrik şekilleri geometri, fen düzenekleri ve metaforları hazir_sahne ile kur; konunun kendisini (nesne, mekân, olay, canlı, kişi) illustrasyon_resim ile göster.
 - Önemli yere dönerken "vurgula" aksiyonunu kullan; sonucu "sonuc" renginde ve altı çizili yaz.
 - Tahtanın sınırları vardır: bir formul_ve_not bloğunda en fazla 6 satır olsun, notlar kısa (en fazla ~12 kelime) tutulsun; fazlası için yeni sahneye geç.`;
 
@@ -232,8 +183,7 @@ Anlatımı mantıklı sahnelere böl (4-12 sahne). Kitaptaki her "## " başlık 
 - "baslik": sahnenin kısa başlığı (1-3 kelime)
 - "gorselPlan": vuruşları yazmadan ÖNCE bu sahnenin tahta çizimini ayrıntılı tasarla (3-6 cümle): öğrencinin resimden anlaması gereken fikir; hangi blok/çizim kullanılacak ve neden; ana nesne/mekân ve konumu; vuruş vuruş hangi parçanın, okun, etiketin ve vurgu yazısının belireceği. Vuruşları bu plana sadık kalarak üret.
 - "miniSoru": öğrencinin anladığını kontrol eden kısa soru YA DA null. Kavram ve örnek sahnelerinin sonunda soru sor.
-ÖNCE KISA PLAN (ZORUNLU): JSON'u yazmaya başlamadan önce dersi KISACA planla: her sahne için tek satırda hangi fikri öğreteceği ve tahtada nasıl görselleştirileceği. SVG koordinatlarını ve sözleri kafanda tek tek hesaplama; ayrıntıları JSON'u yazarken ver. Detaylı, konuya özgü ve PUANLAMA ÖLÇÜTÜ'ne göre 8+ alacak çizimleri doğrudan çıktıda kur.
-${CIZIM_PUANLAMA}
+ÖNCE KISA PLAN (ZORUNLU): JSON'u yazmaya başlamadan önce dersi KISACA planla: her sahne için tek satırda hangi fikri öğreteceği ve hangi blokla görselleştirileceği. Uzun uzun düşünme; ayrıntıları JSON'u yazarken ver.
 ${PEDAGOJI}
 ${GOREV_KURALI}
 ${VURUS_KURALLARI}
@@ -250,8 +200,7 @@ ${GOREV_KURALI} Haritalı sahnelerde il_tikla görevini tercih et.
 Sokratik akış: kanca sorusuyla başla, öğrencinin bildiği şeyden yola çık, her sahnede bir sonraki adımı keşfettiren yönlendirici soru sor, ipuçlarını kademeli ver (önce genel, sonra daha belirgin).
 KİTAP METNİNİ AYIKLAMA: "## " satırları başlık, "▶ " satırları örnek/tanım kutularıdır; sahneleri bu sıraya göre kur, gürültüyü (sayfa no, üst/alt bilgi) yok say.
 - "gorselPlan": vuruşlardan ÖNCE sahnenin tahta çizimini ayrıntılı tasarla (3-6 cümle): anlatılacak fikir, ana çizim ve konumu, vuruş vuruş belirecek parçalar ve vurgu yazıları.
-ÖNCE KISA PLAN: JSON'u yazmadan önce her sahnenin çizimini birkaç cümleyle tasarla (ne çizilecek, nerede duracak); koordinatları kafanda tek tek hesaplama, doğrudan çıktıda kur. İllüstrasyonları aşağıdaki ölçüte göre 8 ve üstü puan alacak kalitede çiz.
-${CIZIM_PUANLAMA}
+ÖNCE KISA PLAN: JSON'u yazmadan önce her sahnenin görselini tek satırda planla (hangi blok, ne gösterilecek); uzun uzun düşünme.
 ${VURUS_KURALLARI}
 ${CIZIM_STILI}
 ${GORSEL_KURALLARI}
@@ -281,60 +230,18 @@ ${YARATICI_TAHTA}
 YALNIZCA şu JSON'u döndür:
 {"aciklama":"Kısa özet","vuruslar":[{"id":"v1","soz":"...","aksiyonlar":[]}]}`;
 
-const ORNEK_CIZIM = `ÖRNEK — 8/10 SEVİYESİNDE BİR TAHTA ÇİZİMİ ("Su döngüsü" sahnesi; katmanlar birleştirilmiş tek SVG hâli). Konusu ne olursa olsun bu kaliteyi hedefle: bağlamı kuran zemin/gökyüzü, karakteristik parçalarıyla çizilmiş ana nesneler, doku çizgileri, tarama, hazır nesneler (#ikon-...), <defs> + <use> ile tekrar eden nesne, süreci anlatan oklar, genişliği hesaplanmış ve hiçbir şeyle çakışmayan vurgu kutuları. Bunu KOPYALAMA; kendi sahnenin konusuna göre aynı özenle tasarla ve vuruşlara göre katmanlara böl:\n<svg viewBox='0 0 800 460'><defs><marker id='ok' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1 L10 5 L0 9 z' fill='#1e1e1e'/></marker><g id='bulut'><path d='M10 70 H110 C128 70 138 58 134 44 C130 32 118 26 106 28 C100 12 84 2 66 4 C50 4 38 12 32 24 C18 22 4 32 2 46 C0 60 4 70 10 70 Z' stroke='#1e1e1e' stroke-width='2.5'/><path d='M40 30 Q52 18 66 20' fill='none' stroke='#74c0fc' stroke-width='2'/></g></defs><rect x='40' y='40' width='720' height='300' fill='#e7f5ff'/><path d='M40 330 Q120 318 200 330 T360 332 L360 420 L40 420 Z' fill='#a5d8ff' stroke='#1971c2' stroke-width='2.5'/><path d='M70 360 q15 -8 30 0 t30 0' fill='none' stroke='#1971c2' stroke-width='1.5'/><path d='M190 380 q15 -8 30 0 t30 0' fill='none' stroke='#1971c2' stroke-width='1.5'/><path d='M100 400 q15 -8 30 0 t30 0' fill='none' stroke='#1971c2' stroke-width='1.5'/><path d='M360 420 L360 332 Q420 322 470 296 L560 172 L606 232 L648 192 L760 300 L760 420 Z' fill='#d3f9d8' stroke='#1e1e1e' stroke-width='2.5'/><path d='M536 205 L560 172 L584 205 Q572 196 560 208 Q548 196 536 205 Z' fill='#ffffff' stroke='#1e1e1e' stroke-width='1.5'/><path d='M520 250 L540 240 M600 280 L620 268 M690 300 L705 292' fill='none' stroke='#2f9e44' stroke-width='1.5'/><rect x='360' y='396' width='400' height='24' fill='#a0522d' fill-opacity='0.7' data-dolgu='tarama'/><path d='M598 238 Q584 296 522 318 Q452 340 362 336' fill='none' stroke='#4dabf7' stroke-width='6'/><use href='#ikon-agac' x='652' y='272' width='64'/><use href='#ikon-agac' x='700' y='290' width='50'/><use href='#ikon-gunes' x='56' y='46' width='112'/><use href='#bulut' x='330' y='62' fill='#ffffff'/><use href='#bulut' x='560' y='52' fill='#ced4da'/><g stroke='#1971c2' stroke-width='2.5' stroke-dasharray='8 7'><line x1='590' y1='132' x2='582' y2='170'/><line x1='614' y1='132' x2='606' y2='176'/><line x1='638' y1='132' x2='630' y2='170'/><line x1='662' y1='132' x2='654' y2='176'/></g><g fill='none' stroke='#f08c00' stroke-width='2.5' stroke-dasharray='6 6'><path d='M95 318 Q85 290 100 262 Q115 236 100 214' marker-end='url(#ok)'/><path d='M135 318 Q125 290 140 262 Q155 236 140 214' marker-end='url(#ok)'/><path d='M175 318 Q165 290 180 262 Q195 236 180 214' marker-end='url(#ok)'/></g><path d='M190 196 Q250 118 326 108' fill='none' stroke='#1e1e1e' stroke-width='2' marker-end='url(#ok)'/><path d='M476 96 L548 92' fill='none' stroke='#495057' stroke-width='2' stroke-dasharray='6 6' marker-end='url(#ok)'/><path d='M560 300 Q520 330 440 342' fill='none' stroke='#1864ab' stroke-width='2' marker-end='url(#ok)'/><rect x='44' y='166' width='166' height='32' rx='8' fill='#fff3bf' stroke='#f08c00' stroke-width='1.5'/><text x='127' y='188' font-size='20' text-anchor='middle' fill='#e8590c'>Isı enerjisi</text><rect x='196' y='214' width='142' height='34' rx='8' fill='#fff4e6' stroke='#f08c00' stroke-width='1.5'/><text x='267' y='238' font-size='22' font-weight='bold' text-anchor='middle' fill='#e8590c'>Buharlaşma</text><rect x='348' y='146' width='112' height='32' rx='8' fill='#ffffff' stroke='#495057' stroke-width='1.5'/><text x='404' y='168' font-size='20' text-anchor='middle'>Yoğuşma</text><rect x='676' y='136' width='84' height='32' rx='8' fill='#e7f5ff' stroke='#1971c2' stroke-width='1.5'/><text x='718' y='158' font-size='20' text-anchor='middle' fill='#1864ab'>Yağış</text><rect x='392' y='360' width='140' height='32' rx='8' fill='#ffffff' stroke='#1864ab' stroke-width='1.5'/><text x='462' y='382' font-size='20' text-anchor='middle' fill='#1864ab'>Yüzey akışı</text><text x='200' y='378' font-size='24' font-weight='bold' text-anchor='middle' fill='#1864ab'>Deniz</text><text x='488' y='88' font-size='16' fill='#495057'>rüzgâr</text></svg>`;
-
-const ILLUSTRASYON_TALIMATI = `Sen ders kitaplarına ve beyaz tahtaya çizim yapan usta bir eğitim illüstratörüsün. Bir öğretmenin hazır ders anlatımındaki bazı sahnelerin tahta çizimleri birbirini tekrar ediyor (hep aynı ikon ızgarası/kavram şeması). Her sahne için O SAHNENİN konusunu resmeden, sahneye özel bir illüstrasyon çiz.
-Her sahne için öğretmenin vuruş vuruş söylediği sözler verilir. İllüstrasyonu bu sözlerle eş zamanlı, KATMAN KATMAN kur:
-- Her katman bir vuruşa bağlanır ("vurus": vuruş id) ve o vuruşta söylenen şeyi gösterir; her katman yalnızca YENİ parçaları içerir, önceki katmanların üstüne çizilir. Önceki katmanları tekrar gönderme.
-- Konuyu tanıtan ilk vuruşu atla. İlk katman (genelde 2. vuruş) zemini ve ana nesneyi/mekânı kurar; sonraki katmanlar etiket, ok, detay, karakter, konuşma balonu veya hareket ekler. Bir sahnede 3-6 katman olsun.
-- Söylenmeyen şeyi çizme; öğretmen "bak", "burada" diyorsa o anda ilgili parça çizilmiş olsun.
-- Somut ve tanınır çiz: konunun gerçek nesnelerini, mekânlarını, canlılarını, olaylarını ve kişilerini detaylı ve gerçekçi siluetlerle resmet (ör. ordu çadırları ve tepeler, gemi ve liman, yaprak ve güneş, volkan kesiti, fabrika, köy evi, kalp odacıkları). Kutu-ok kavram şeması, ikon ızgarası veya tablo ÇİZME.
-- Her sahnenin kompozisyonu, nesneleri ve renk vurgusu diğer sahnelerden FARKLI olsun.
-- Tahtanın sağında öğretmenin formül/not alanı olabilir; illüstrasyon kendi alanını doldurur, sahne başlığını tekrar yazma.
-- Peygamberleri, sahabeleri ve kutsal kişileri ASLA insan figürü, yüz veya çöp adam olarak çizme.
-YAZI: <text> içine düz metin yaz; LaTeX, $ veya ^{ } yazma, Unicode kullan (x², H₂O, 30°, →).
-${SVG_KURALLARI}
-${ORNEK_CIZIM}
-Her illüstrasyon aşağıdaki ölçüte göre en az 8 almalı:
-${CIZIM_PUANLAMA}
-Her sahne için "sira" alanına o sahnenin başlığında verilen sira değerini AYNEN yaz ve sahneleri verilen sırayla döndür.
-YALNIZCA şu JSON'u döndür:
-{"cizimler":[{"sira":3,"katmanlar":[{"vurus":"v2","svg":"<svg viewBox='0 0 800 460'>...</svg>"}]}]}`;
-
-const KALITE_TALIMATI = `Sen hem çok titiz bir sanat yönetmeni hem de ders kitaplarına ve beyaz tahtaya çizim yapan usta bir eğitim illüstratörüsün. Bir öğretmenin tahtada anlatacağı dersin sahneleri, ders başlamadan ÖNCE sana kalite kontrolü için geliyor. Öğretmen tahtada anlattığı her şeyin resmini çizerek, görselleştirerek anlatmalı; çizimler basit, rastgele veya konuyla ilgisiz kalmamalı.
-Her sahne için şunlar verilir: başlık, öğretmenin vuruş vuruş söyleyeceği sözler, (varsa) önceden yazılmış görsel plan, sahnenin şu anki çizim kodu/özeti ve varsa çizimin GÖRÜNTÜSÜ (ekli resim, sahnenin metninden hemen sonra gelir).
-GÖREVİN:
-1) DEĞERLENDİR: Görüntüye ve koda gerçekten bakarak sahnenin tahta çizimini PUANLAMA ÖLÇÜTÜ'ne göre 10 üzerinden puanla. Cömert olma: basit, şematik, ikon ızgarası/kutu-ok şeması, az detaylı, çakışan, boş kalan veya konuyu doğrudan resmetmeyen çizim 8 alamaz. Çizim hiç yoksa ya da yalnızca yazıdan oluşuyorsa puan en fazla 3'tür.
-2) İYİLEŞTİR: Puan ${KALITE_ESIGI}'in altındaysa sahnenin illüstrasyonunu BAŞTAN, çok daha detaylı ve kusursuz biçimde yeniden çiz. Çizmeden önce kısaca karar ver: öğrenci bu resimden neyi anlamalı, en iyi hangi somut sahne/kesit/olay anı anlatır, kompozisyon nasıl olmalı, hangi vurgu yazıları tahtaya yazılmalı? Yeni çizimi vuruşlarla eş zamanlı KATMAN KATMAN kur ("katmanlar"): her katman bir vuruşa bağlanır ("vurus": vuruş id) ve yalnızca o vuruşta söylenen şeyin YENİ parçalarını içerir; konuyu tanıtan ilk vuruşu atla; 3-6 katman olsun. Yeni çizim sahnedeki eski illüstrasyonun ve kalıp şemanın yerini alır.
-3) TEKRAR KONTROL ET: Yeni çizimi bir sonraki turda görerek tekrar puanlayacağım; bu yüzden zihninde uzun uzun yeniden puanlama yapma, eksiksiz ve detaylı çizip gönder. Puan ${KALITE_ESIGI} ve üstüyse "katmanlar": [] bırak.
-"puan": MEVCUT çizime verdiğin puan (0-10, tam sayı). "gerekce": puanın kısa gerekçesi ve yeniden çizdiysen neyi iyileştirdiğin (en fazla 2 cümle).
-"tasarim" (yalnızca yeniden çizdiğin sahnelerde, "katmanlar"dan ÖNCE yaz): SVG'yi yazmadan önceki yerleşim planın. Ana nesnelerin ve HER yazının/vurgu kutusunun yaklaşık sınır kutusunu "ad: x,y,genişlik,yükseklik" biçiminde listele (yazı genişliğini YAZI GENİŞLİĞİ HESABI ile hesapla) ve hiçbir kutunun başka bir kutu, nesne veya çizgiyle çakışmadığını, hepsinin 40-760 / 40-420 içinde kaldığını kontrol et. SVG koordinatlarını bu plana birebir uygula.
-Görüntüde gördüğün kusurları (çakışan veya taşan yazı, kutusundan taşan metin, boş alan, tanınmayan nesne) "gerekce"de açıkça yaz ve yeni çizimde mutlaka düzelt.
-İYİLEŞTİRME STRATEJİSİ: Mevcut çizim 5 veya üstü aldıysa SIFIRDAN BAŞLAMA: iyi çalışan kompozisyonu, nesne konumlarını ve etiket düzenini koru; gerekçede saydığın HER kusuru düzelt ve eksik detayları ekle (katmanları yine vuruş vuruş, tam <svg> belgeleri olarak gönder). Düzeltirken yeni karmaşa yaratma; daha az ama temiz ve anlamlı parça, çok sayıda üst üste binen parçadan iyidir. Mevcut çizim 5'in altındaysa ya da hiç yoksa baştan tasarla.
-${CIZIM_PUANLAMA}
-${ORNEK_CIZIM}
-- Kutu-ok kavram şeması, ikon ızgarası veya tablo ÇİZME; konunun gerçek nesnelerini, mekânlarını, canlılarını, olaylarını ve kişilerini resmet. Soyut kavramları da somut bir metafor veya sahneyle görselleştir.
-- Peygamberleri, sahabeleri ve kutsal kişileri ASLA insan figürü, yüz veya çöp adam olarak çizme.
-- Tahtanın sağında öğretmenin formül/not alanı olabilir; sahne başlığını tekrar yazma.
-YAZI: <text> içine düz metin yaz; LaTeX, $ veya ^{ } yazma, Unicode kullan (x², H₂O, 30°, →).
-${SVG_KURALLARI}
-Her sahne için "sira" alanına o sahnenin başlığında verilen sira değerini AYNEN yaz ve sahneleri verilen sırayla döndür.
-YALNIZCA şu JSON'u döndür:
-{"degerlendirmeler":[{"sira":3,"puan":6,"gerekce":"...","tasarim":"Volkan gövdesi: 160,150,480,250; 'Magma odası' kutusu: 560,330,150,34; ...","katmanlar":[{"vurus":"v2","svg":"<svg viewBox='0 0 800 460'>...</svg>"}]}]}`;
-
-const OZEL_CIZIM_TALIMATI = `${OGRETMEN_KIMLIGI} Öğrenci tahtaya özel bir çizim yapmanı istiyor ve ne çizmeni istediğini tarif ediyor. O tarifi, konuşurken eş zamanlı çizdiğin sahneye özel, yaratıcı bir illüstrasyonla resmet ve kısaca anlat.
-- 4-7 vuruş üret. İlk vuruşta ne çizeceğini bir cümleyle söyle (aksiyonsuz olabilir). Sonraki HER vuruşta aynı "il1" bloğuna YENİ bir katman ekle: önce zemin/mekân ve ana nesne, sonra parçalar, etiketler, oklar, karakterler, konuşma balonları veya hareket. Her katman yalnızca yeni parçaları içerir; önceki katmanları tekrar gönderme.
-- Sözlerde "çiziyorum, ekliyorum" diye kendi eylemini anlatma; çizilen şeyin ne olduğunu ve neden önemli olduğunu öğretici biçimde açıkla.
-- Söylediğin şey o anda çizilmiş olsun. Somut, tanınır ve konuya özgü çiz; kutu-ok kavram şeması, ikon ızgarası veya tablo ÇİZME. Kompozisyonu tarife göre kur (manzara, kesit, olay anı, düzenek, karakterler).
-- İstersen son vuruşlarda tek bir {"tip":"formul_ve_not","gorsel":"f1","satirlar":[{"metin":"...","renk":"vurgu"}]} ile 1-3 kısa not ekle.
-- Tarif bir ders konusuyla ilgisizse bile kibarca ve öğretici biçimde çiz; uygunsuz, şiddet içeren veya müstehcen bir istek gelirse çizme ve kibarca reddet.
-- Peygamberleri, sahabeleri ve kutsal kişileri ASLA insan figürü, yüz veya çöp adam olarak çizme.
-YAZI: <text> içine düz metin yaz; LaTeX, $ veya ^{ } yazma, Unicode kullan (x², H₂O, 30°, →).
-Aksiyon biçimi: {"tip":"illustrasyon","gorsel":"il1","svg":"<svg viewBox='0 0 800 460'>...</svg>"}
-${SVG_KURALLARI}
-"vuruslar" dizisinde EN AZ 4, EN FAZLA 7 vuruş olmalı; tek vuruşluk yanıt GEÇERSİZDİR. Her svg yalnızca o vuruşun yeni parçalarını içeren tam bir <svg viewBox='0 0 800 460'> belgesidir.
+const OZEL_CIZIM_TALIMATI = `${OGRETMEN_KIMLIGI} Öğrenci tahtaya özel bir çizim yapmanı istiyor ve ne çizmeni istediğini tarif ediyor. O tarifi tahtada bir resimle göster ve kısaca, öğretici biçimde anlat.
+- 4-7 vuruş üret. İlk vuruşta ne göstereceğini bir cümleyle söyle (aksiyonsuz olabilir). 2. vuruşta "il1" kimlikli illustrasyon_resim bloğunu resimTarifi ile kur; sonraki vuruşlarda aynı "il1" bloğuna yalnızca o vuruşta anlattığın parçanın 1-3 Türkçe etiketini ekle.
+- Tarif kesin ölçü/konum gerektiriyorsa (Türkiye haritası, fonksiyon grafiği, geometrik şekil) resim yerine uygun yapısal bloğu ({"tip":"turkiye_haritasi"...}, {"tip":"matematik_grafigi"...}, {"tip":"geometri"...}) kullan.
+- Sözlerde "çiziyorum, ekliyorum" diye kendi eylemini anlatma; gösterilen şeyin ne olduğunu ve neden önemli olduğunu açıkla.
+- İstersen son vuruşlarda tek bir {"tip":"formul_ve_not","gorsel":"f1","not":"kısa not","renk":"vurgu"} ile kısa not ekle.
+- Tarif bir ders konusuyla ilgisizse bile kibarca ve öğretici biçimde göster; uygunsuz, şiddet içeren veya müstehcen bir istek gelirse çizme ve kibarca reddet.
+- Peygamberleri, sahabeleri ve kutsal kişileri ASLA tarif etme veya insan figürü olarak gösterme.
+YAZI: etiketler ve notlar düz metindir; LaTeX, $ veya ^{ } yazma, Unicode kullan (x², H₂O, 30°, →).
+${ILLUSTRASYON_RESIM_KURALLARI}
+"vuruslar" dizisinde EN AZ 4, EN FAZLA 7 vuruş olmalı.
 YALNIZCA şu yapıda JSON döndür (… yerine gerçek içerik):
-{"aciklama":"…","vuruslar":[{"id":"v1","soz":"…","aksiyonlar":[]},{"id":"v2","soz":"…","aksiyonlar":[{"tip":"illustrasyon","gorsel":"il1","svg":"<svg viewBox='0 0 800 460'>…</svg>"}]},{"id":"v3","soz":"…","aksiyonlar":[{"tip":"illustrasyon","gorsel":"il1","svg":"<svg viewBox='0 0 800 460'>…</svg>"}]},{"id":"v4","soz":"…","aksiyonlar":[{"tip":"illustrasyon","gorsel":"il1","svg":"<svg viewBox='0 0 800 460'>…</svg>"}]},{"id":"v5","soz":"…","aksiyonlar":[{"tip":"formul_ve_not","gorsel":"f1","satirlar":[{"metin":"…","renk":"vurgu"}]}]}]}`;
+{"aciklama":"…","vuruslar":[{"id":"v1","soz":"…","aksiyonlar":[]},{"id":"v2","soz":"…","aksiyonlar":[{"tip":"illustrasyon_resim","gorsel":"il1","resimTarifi":"…","etiketler":[{"metin":"…","xYuzde":15,"yYuzde":20,"hedefXYuzde":40,"hedefYYuzde":40}]}]},{"id":"v3","soz":"…","aksiyonlar":[{"tip":"illustrasyon_resim","gorsel":"il1","etiketler":[{"metin":"…","xYuzde":85,"yYuzde":70,"hedefXYuzde":60,"hedefYYuzde":60}]}]},{"id":"v4","soz":"…","aksiyonlar":[{"tip":"formul_ve_not","gorsel":"f1","not":"…","renk":"vurgu"}]}]}`;
 
 const MIN_OZEL_CIZIM_VURUSU = 3;
 
@@ -1109,11 +1016,13 @@ const TIP_ESLESME: Record<string, string> = {
   diyagram: "geometri_ve_diyagram",
   svg: "geometri_ve_diyagram",
   cizim: "geometri_ve_diyagram",
-  illustrasyon: "geometri_ve_diyagram",
-  illustration: "geometri_ve_diyagram",
-  resim: "geometri_ve_diyagram",
-  sahne_cizimi: "geometri_ve_diyagram",
-  ozel_cizim: "geometri_ve_diyagram",
+  illustrasyon: "illustrasyon_resim",
+  illustration: "illustrasyon_resim",
+  resim: "illustrasyon_resim",
+  illustrasyon_resmi: "illustrasyon_resim",
+  gorsel_resim: "illustrasyon_resim",
+  sahne_cizimi: "illustrasyon_resim",
+  ozel_cizim: "illustrasyon_resim",
   formul: "formul_ve_not",
   not: "formul_ve_not",
   yazi: "formul_ve_not",
@@ -1140,9 +1049,13 @@ function aksiyonNormallestir(ham: Record<string, unknown>): Record<string, unkno
       if (!yazi(h.sablon, 40)) h.sablon = n;
     } else {
       h.tip = TIP_ESLESME[n] ?? n;
+      // Eski biçimde "illustrasyon" + ham svg gelirse SVG yedeğine düşür.
+      if (h.tip === "illustrasyon_resim" && typeof h.svg === "string" && !h.resimTarifi && !h.etiketler) h.tip = "geometri_ve_diyagram";
     }
   } else if (yazi(h.sablon, 40)) {
     h.tip = "hazir_sahne";
+  } else if (yazi(h.resimTarifi, 400) || (Array.isArray(h.etiketler) && !h.noktalar)) {
+    h.tip = "illustrasyon_resim";
   } else if (typeof h.svg === "string") {
     h.tip = "geometri_ve_diyagram";
   } else if (yazi(h.latex, 600) || yazi(h.not, 160)) {
@@ -1153,6 +1066,37 @@ function aksiyonNormallestir(ham: Record<string, unknown>): Record<string, unkno
     if (alternatif) h.gorsel = alternatif;
   }
   return h;
+}
+
+const yuzde = (v: unknown) => {
+  const n = sayi(v);
+  return n === undefined ? undefined : Math.round(Math.max(5, Math.min(95, n)) * 10) / 10;
+};
+
+// Resim AI'ya gidecek tarif: kısa, tek satır, tırnak/köşeli parantez ve kontrol karakteri içermeyen düz metin.
+function resimTarifiTemizle(ham: unknown): string | undefined {
+  const t = yazi(ham, 600)
+    ?.replace(/[\u0000-\u001f<>{}[\]`"\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 320);
+  return t && t.split(" ").length >= 2 ? t : undefined;
+}
+
+function illustrasyonResimTemizle(h: Record<string, unknown>, gorsel: string): IllustrasyonResimAksiyonu | undefined {
+  const resimTarifi = resimTarifiTemizle(h.resimTarifi ?? h.tarif ?? h.prompt);
+  const etiketler = dizi<ResimEtiketi>(h.etiketler, 6, (x) => {
+    const metin = duz(x.metin ?? x.etiket ?? x.ad, 40);
+    const xYuzde = yuzde(x.xYuzde ?? x.x);
+    const yYuzde = yuzde(x.yYuzde ?? x.y);
+    if (!metin || xYuzde === undefined || yYuzde === undefined) return undefined;
+    const hedefXYuzde = yuzde(x.hedefXYuzde ?? x.hedefX);
+    const hedefYYuzde = yuzde(x.hedefYYuzde ?? x.hedefY);
+    const hedefVar = hedefXYuzde !== undefined && hedefYYuzde !== undefined;
+    return { metin, xYuzde, yYuzde, ...(hedefVar ? { hedefXYuzde, hedefYYuzde } : {}) };
+  });
+  if (!resimTarifi && !etiketler.length) return undefined;
+  return { tip: "illustrasyon_resim", gorsel, ...(resimTarifi ? { resimTarifi } : {}), ...(etiketler.length ? { etiketler } : {}) };
 }
 
 function aksiyonTemizle(ham: Record<string, unknown>): Aksiyon | undefined {
@@ -1208,6 +1152,8 @@ function aksiyonTemizle(ham: Record<string, unknown>): Aksiyon | undefined {
       return tabloTemizle(h, gorsel);
     case "hazir_sahne":
       return hazirSahneTemizle(h, gorsel);
+    case "illustrasyon_resim":
+      return illustrasyonResimTemizle(h, gorsel);
     case "geometri_ve_diyagram": {
       const svg = svgTemizle(h.svg);
       return svg ? { tip: "geometri_ve_diyagram", gorsel, svg } : undefined;
@@ -1282,6 +1228,7 @@ const ANA_GORSEL_TIPLERI = new Set<Aksiyon["tip"]>([
   "tablo",
   "hazir_sahne",
   "geometri_ve_diyagram",
+  "illustrasyon_resim",
 ]);
 const YEDEK_NOT_GORSEL = "yedek_not";
 const MAKS_NOT_SATIRI = 6;
@@ -1354,8 +1301,29 @@ function bosTahtayiDoldur(vuruslar: Vurus[]): Vurus[] {
   });
 }
 
+// Her illustrasyon_resim bloğunda resim tarifi yalnızca blokun İLK aksiyonunda kalır (resim bir kez üretilir).
+// Model tarifi geç bir vuruşa yazdıysa ilk aksiyona taşınır; hiç tarifi olmayan blokların etiketleri atılır.
+function resimTarifleriniDuzenle(vuruslar: Vurus[]): Vurus[] {
+  const tarifler = new Map<string, string>();
+  for (const v of vuruslar) {
+    for (const a of v.aksiyonlar) if (a.tip === "illustrasyon_resim" && a.resimTarifi && !tarifler.has(a.gorsel)) tarifler.set(a.gorsel, a.resimTarifi);
+  }
+  const kurulan = new Set<string>();
+  return vuruslar.map((v) => ({
+    ...v,
+    aksiyonlar: v.aksiyonlar.flatMap((a): Aksiyon[] => {
+      if (a.tip !== "illustrasyon_resim") return [a];
+      const tarif = tarifler.get(a.gorsel);
+      if (!tarif) return [];
+      if (kurulan.has(a.gorsel)) return a.etiketler?.length ? [{ tip: a.tip, gorsel: a.gorsel, etiketler: a.etiketler }] : [];
+      kurulan.add(a.gorsel);
+      return [{ ...a, resimTarifi: tarif }];
+    }),
+  }));
+}
+
 function vuruslariHazirla(vuruslar: Vurus[]): Vurus[] {
-  return gorselKimlikleriniAyir(bosTahtayiDoldur(vuruslar));
+  return gorselKimlikleriniAyir(bosTahtayiDoldur(resimTarifleriniDuzenle(vuruslar)));
 }
 
 function gorevTemizle(ham: unknown): MiniGorev | null {
@@ -1450,113 +1418,7 @@ type Govde =
       miniSoru?: string | null;
     }
   | { mode: "test"; model?: string; ders?: string; baslik?: string; metin?: string }
-  | { mode: "illustrasyon"; model?: string; seviye?: Seviye; ders?: string; uniteBaslik?: string; sahneler?: unknown }
-  | {
-      mode: "cizim_kalite";
-      model?: string;
-      seviye?: Seviye;
-      ders?: string;
-      uniteBaslik?: string;
-      sahneler?: unknown;
-      yalnizPuanla?: boolean;
-    }
   | { mode: "ozel_cizim"; model?: string; seviye?: Seviye; ders?: string; uniteBaslik?: string; tarif?: string };
-
-const MAKS_KATMAN = 6;
-
-function illustrasyonIstegiTemizle(ham: unknown): IllustrasyonIstegiSahnesi[] {
-  if (!Array.isArray(ham)) return [];
-  return ham
-    .slice(0, ILLUSTRASYON_PAKETI)
-    .flatMap((s): IllustrasyonIstegiSahnesi[] => {
-      const x = nesne(s);
-      const sira = x ? tamSayi(x.sira, 0, 200) : undefined;
-      if (!x || sira === undefined || !Array.isArray(x.vuruslar)) return [];
-      const vuruslar = x.vuruslar
-        .slice(0, 16)
-        .flatMap((v) => {
-          const o = nesne(v);
-          const id = o ? yazi(o.id, 30) : undefined;
-          return o && id ? [{ id, soz: (yazi(o.soz, 400) ?? "").replace(/\s+/g, " ") }] : [];
-        });
-      return vuruslar.length ? [{ sira, baslik: yazi(x.baslik, 60) ?? "Sahne", vuruslar }] : [];
-    });
-}
-
-function illustrasyonlariTemizle(ham: unknown, istek: IllustrasyonIstegiSahnesi[]): SahneIllustrasyonu[] {
-  if (!Array.isArray(ham)) return [];
-  const gecerli = new Map(istek.map((s) => [s.sira, new Set(s.vuruslar.map((v) => v.id))]));
-  const sonuc = new Map<number, SahneIllustrasyonu>();
-  for (const [i, c] of ham.entries()) {
-    const x = nesne(c);
-    const yazilan = x ? tamSayi(x.sira, 0, 200) : undefined;
-    // Model "sira" değerini bazen 0'dan yeniden numaralandırıyor; eşleşmezse istek sırasına göre eşle.
-    const sira = yazilan !== undefined && gecerli.has(yazilan) && !sonuc.has(yazilan) ? yazilan : istek[i]?.sira;
-    const idler = sira !== undefined ? gecerli.get(sira) : undefined;
-    if (!x || sira === undefined || !idler || sonuc.has(sira) || !Array.isArray(x.katmanlar)) continue;
-    const kullanilan = new Set<string>();
-    const katmanlar = x.katmanlar.flatMap((k) => {
-      const o = nesne(k);
-      const vurus = o ? yazi(o.vurus ?? o.id, 30) : undefined;
-      const svg = o ? svgTemizle(o.svg) : undefined;
-      if (!vurus || !svg || !idler.has(vurus) || kullanilan.has(vurus)) return [];
-      kullanilan.add(vurus);
-      return [{ vurus, svg }];
-    });
-    if (katmanlar.length) sonuc.set(sira, { sira, katmanlar: katmanlar.slice(0, MAKS_KATMAN) });
-  }
-  return [...sonuc.values()];
-}
-
-const KALITE_GORSEL_DESENI = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
-const MAKS_KALITE_GORSELI = 1_500_000;
-
-function kaliteIstegiTemizle(ham: unknown): KaliteIstegiSahnesi[] {
-  if (!Array.isArray(ham)) return [];
-  const temel = illustrasyonIstegiTemizle(ham);
-  return temel.map((s) => {
-    const x = nesne(ham.find((h) => nesne(h)?.sira === s.sira)) ?? {};
-    const gorsel = typeof x.gorsel === "string" && x.gorsel.length < MAKS_KALITE_GORSELI && KALITE_GORSEL_DESENI.test(x.gorsel) ? x.gorsel : undefined;
-    return {
-      ...s,
-      gorselPlan: yazi(x.gorselPlan, 1500),
-      mevcutCizim: yazi(x.mevcutCizim, 14_000) ?? "(Bu sahnede hiç çizim yok.)",
-      ...(gorsel ? { gorsel } : {}),
-    };
-  });
-}
-
-const KALITE_TEKRAR_SINIRI_MS = 140_000;
-
-function kaliteDegerlendirmeleriniTemizle(ham: unknown, istek: KaliteIstegiSahnesi[], katmanlariKoru = false): KaliteDegerlendirmesi[] {
-  if (!Array.isArray(ham)) return [];
-  const gecerli = new Map(istek.map((s) => [s.sira, new Set(s.vuruslar.map((v) => v.id))]));
-  const sonuc = new Map<number, KaliteDegerlendirmesi>();
-  for (const [i, d] of ham.entries()) {
-    const x = nesne(d);
-    const yazilan = x ? tamSayi(x.sira, 0, 200) : undefined;
-    const sira = yazilan !== undefined && gecerli.has(yazilan) && !sonuc.has(yazilan) ? yazilan : istek[i]?.sira;
-    const idler = sira !== undefined ? gecerli.get(sira) : undefined;
-    const puan = x ? sinirlaSayi(x.puan, 0, 10) : undefined;
-    if (!x || sira === undefined || !idler || sonuc.has(sira) || puan === undefined) continue;
-    const kullanilan = new Set<string>();
-    const katmanlar = (Array.isArray(x.katmanlar) ? x.katmanlar : []).flatMap((k) => {
-      const o = nesne(k);
-      const vurus = o ? yazi(o.vurus ?? o.id, 30) : undefined;
-      const svg = o ? svgTemizle(o.svg) : undefined;
-      if (!vurus || !svg || !idler.has(vurus) || kullanilan.has(vurus)) return [];
-      kullanilan.add(vurus);
-      return [{ vurus, svg }];
-    });
-    sonuc.set(sira, {
-      sira,
-      puan: Math.round(puan * 10) / 10,
-      gerekce: duz(x.gerekce, 400) ?? "",
-      katmanlar: puan < KALITE_ESIGI || katmanlariKoru ? katmanlar.slice(0, MAKS_KATMAN) : [],
-    });
-  }
-  return [...sonuc.values()];
-}
 
 const base64 = (v?: string | null) => (v ?? "").replace(/^data:image\/[\w+.-]+;base64,/, "");
 const seviyeNotu = (s?: Seviye) => `\nÖğrenci seviyesi: ${SEVIYE_ACIKLAMA[s && s in SEVIYE_ACIKLAMA ? s : "lise"]} Dili, örnekleri ve derinliği buna göre ayarla.`;
@@ -1684,95 +1546,6 @@ async function tahtaIstegi(req: Request): Promise<Response> {
       return Response.json({ sorular });
     }
 
-    if (govde.mode === "illustrasyon") {
-      const istek = illustrasyonIstegiTemizle(govde.sahneler);
-      if (istek.length === 0) return Response.json({ hata: "İllüstrasyon için sahne gerekli." }, { status: 400 });
-      const sahneMetinleri = istek
-        .map(
-          (s) =>
-            `### Sahne sira=${s.sira}: ${s.baslik}\n${s.vuruslar.map((v) => `${v.id}: ${v.soz || "(sessiz)"}`).join("\n")}`,
-        )
-        .join("\n\n");
-      const text = await sohbetTamamla(model, [
-        { role: "system", content: ILLUSTRASYON_TALIMATI + seviyeNotu(govde.seviye) + dersNotu(govde.ders) },
-        {
-          role: "user",
-          content: `${govde.uniteBaslik ? `Ünite: ${yazi(govde.uniteBaslik, 120)}\n` : ""}Aşağıdaki ${istek.length} sahnenin her biri için ayrı, sahneye özel illüstrasyon çiz.\n\n${sahneMetinleri}`,
-        },
-      ]);
-      const cizimler = illustrasyonlariTemizle(jsonCikar<{ cizimler?: unknown }>(text).cizimler, istek);
-      if (cizimler.length === 0) return Response.json({ hata: "İllüstrasyon üretilemedi." }, { status: 422 });
-      return Response.json({ cizimler });
-    }
-
-    if (govde.mode === "cizim_kalite") {
-      const istek = kaliteIstegiTemizle(govde.sahneler);
-      if (istek.length === 0) return Response.json({ hata: "Kalite kontrolü için sahne gerekli." }, { status: 400 });
-      const yalnizPuanla = govde.yalnizPuanla === true;
-      const gorev = yalnizPuanla
-        ? `Aşağıdaki ${istek.length} sahnenin tahta çizimini SON KONTROL için yalnızca puanla; yeniden çizme, her sahnede "katmanlar": [] bırak.`
-        : `Aşağıdaki ${istek.length} sahnenin tahta çizimini değerlendir; ${KALITE_ESIGI} puanın altındakileri baştan, detaylı ve kusursuz biçimde yeniden çiz.`;
-      const icerik: Exclude<SohbetMesaji["content"], string> = [
-        { type: "text", text: `${govde.uniteBaslik ? `Ünite: ${yazi(govde.uniteBaslik, 120)}\n` : ""}${gorev}` },
-      ];
-      for (const s of istek) {
-        icerik.push({
-          type: "text",
-          text: [
-            `### Sahne sira=${s.sira}: ${s.baslik}`,
-            s.gorselPlan ? `Görsel plan: ${s.gorselPlan}` : "",
-            `Sözler:\n${s.vuruslar.map((v) => `${v.id}: ${v.soz || "(sessiz)"}`).join("\n")}`,
-            `Şu anki çizim (kod/özet):\n${s.mevcutCizim}`,
-            s.gorsel
-              ? "Şu anki çizimin TAHTADA GÖRÜNDÜĞÜ hâli aşağıda (tahta motoru SVG'yi el çizimi stiliyle ve el yazısı fontuyla yeniden çizer; tahta alanı 1000×550, illüstrasyon kutusuna sığdırılır). Puanı bu görüntüye göre ver:"
-              : "Bu sahnenin illüstrasyon görüntüsü yok; yalnızca koda/özete göre değerlendir.",
-          ]
-            .filter(Boolean)
-            .join("\n"),
-        });
-        if (s.gorsel) icerik.push({ type: "image_url", image_url: { url: s.gorsel } });
-      }
-      const baslangic = Date.now();
-      const mesajlar: SohbetMesaji[] = [
-        { role: "system", content: KALITE_TALIMATI + seviyeNotu(govde.seviye) + dersNotu(govde.ders) },
-        { role: "user", content: icerik },
-      ];
-      const text = await sohbetTamamla(model, mesajlar);
-      const degerlendirmeler = kaliteDegerlendirmeleriniTemizle(jsonCikar<{ degerlendirmeler?: unknown }>(text).degerlendirmeler, istek);
-      if (degerlendirmeler.length === 0) return Response.json({ hata: "Çizimler değerlendirilemedi." }, { status: 422 });
-      if (yalnizPuanla) return Response.json({ degerlendirmeler: degerlendirmeler.map((d) => ({ ...d, katmanlar: [] })) });
-
-      // Yeniden çizim hâlâ az detaylıysa (veya hiç çizilmediyse) aynı istekte bir kez daha, eksiği açıkça söyleyerek iste.
-      const ogeSayisi = (d: KaliteDegerlendirmesi) => cizimOgesiSayisi(d.katmanlar.map((k) => k.svg));
-      const yetersiz = degerlendirmeler.filter((d) => d.puan < KALITE_ESIGI && ogeSayisi(d) < DETAY_ESIGI);
-      if (yetersiz.length && Date.now() - baslangic < KALITE_TEKRAR_SINIRI_MS) {
-        try {
-          const ikinciMetin = await sohbetTamamla(model, [
-            ...mesajlar,
-            { role: "assistant", content: text },
-            {
-              role: "user",
-              content: `Yeniden çizimlerini kontrol ettim; şu sahneler hâlâ ${KALITE_ESIGI}/10 seviyesinde değil: ${yetersiz
-                .map((d) => `sira=${d.sira} (${d.katmanlar.length ? `yalnızca ${ogeSayisi(d)} çizim ögesi` : "hiç katman yok"})`)
-                .join(", ")}. Bu sahneleri BAŞTAN, çok daha detaylı çiz: en az ${DETAY_ESIGI} çizim ögesi, karakteristik parçalar, doku çizgileri, gösterge çizgili etiketler, genişliği hesaplanmış vurgu kutuları ve tam dolu bir kompozisyon. Yalnızca bu sahneleri aynı JSON yapısında döndür.`,
-            },
-          ]);
-          const ikinci = kaliteDegerlendirmeleriniTemizle(
-            jsonCikar<{ degerlendirmeler?: unknown }>(ikinciMetin).degerlendirmeler,
-            istek.filter((s) => yetersiz.some((d) => d.sira === s.sira)),
-            true,
-          );
-          for (const yeni of ikinci) {
-            const eski = degerlendirmeler.find((d) => d.sira === yeni.sira);
-            if (eski && ogeSayisi(yeni) > ogeSayisi(eski)) eski.katmanlar = yeni.katmanlar;
-          }
-        } catch (hata) {
-          console.error("[tahta] Detay tekrarında hata:", hata instanceof Error ? hata.message : hata);
-        }
-      }
-      return Response.json({ degerlendirmeler });
-    }
-
     if (govde.mode === "ozel_cizim") {
       const tarif = (yazi(govde.tarif, 600) ?? "").replace(/\s+/g, " ").trim();
       if (!tarif) return Response.json({ hata: "Ne çizmemi istediğini yaz." }, { status: 400 });
@@ -1796,16 +1569,16 @@ async function tahtaIstegi(req: Request): Promise<Response> {
           { role: "assistant", content: sonuc.text },
           {
             role: "user",
-            content: `Yalnızca ${sonuc.vuruslar.length} vuruş döndürdün. Çizimi baştan, 4-7 vuruşta katman katman kur: her vuruşta il1 bloğuna yeni parçalar ekle. Aynı JSON yapısını döndür.`,
+            content: `Yalnızca ${sonuc.vuruslar.length} vuruş döndürdün. Çizimi baştan, 4-7 vuruşta kur: il1 bloğunu resimTarifi ile bir kez kur, sonraki vuruşlarda yalnızca yeni etiketler ekle. Aynı JSON yapısını döndür.`,
           },
         ]);
         if (ikinci.vuruslar.length > sonuc.vuruslar.length) sonuc = ikinci;
       }
-      const vuruslar = sonuc.vuruslar;
-      if (!vuruslar.some((v) => v.aksiyonlar.some((a) => a.tip === "geometri_ve_diyagram"))) {
+      const vuruslar = resimTarifleriniDuzenle(sonuc.vuruslar);
+      if (!vuruslar.some((v) => v.aksiyonlar.some((a) => ANA_GORSEL_TIPLERI.has(a.tip)))) {
         return Response.json({ hata: "Bu çizim üretilemedi. Tarifi biraz değiştirip tekrar deneyin." }, { status: 422 });
       }
-      const aciklama = duzYaziyaCevir(sonuc.aciklama) || "Hemen çiziyorum.";
+      const aciklama = duzYaziyaCevir(sonuc.aciklama) || "Hemen gösteriyorum.";
       return Response.json({ aciklama, vuruslar: vuruslariHazirla(vuruslar) });
     }
 

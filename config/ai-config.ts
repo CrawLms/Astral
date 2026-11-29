@@ -7,10 +7,11 @@ export const AI_AYARLARI = {
   baseUrl: "https://api.noxery.net/v1",
   apiKey: "nox-565160dea3276d344adfd28db25c5ddedb40abe9fd643326",
   varsayilanModel: "claude-opus-5.5",
-  // gpt-6-astra yalnızca "low" | "medium" | "high" destekler; en kaliteli çizim için en üst mod.
-  reasoningEffort: "high",
+  // gpt-6-astra yalnızca "low" | "medium" | "high" destekler. Model artık ham SVG çizmediği için
+  // (illüstrasyonları ücretsiz Resim AI üretir) orta mod hem yeterli hem çok daha az token harcar.
+  reasoningEffort: "medium",
   compat: {
-    maxTokens: 1000000,
+    maxTokens: 24000,
     zamanAsimiMs: 2800_000,
     modelListesiZamanAsimiMs: 20_000,
   },

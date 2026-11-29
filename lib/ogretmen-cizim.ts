@@ -46,6 +46,7 @@ const ANA_GORSEL_TIPLERI: Record<Exclude<GorselTipi, "formul_ve_not">, true> = {
   zaman_cizelgesi: true,
   tablo: true,
   hazir_sahne: true,
+  illustrasyon_resim: true,
 };
 
 export function anaGorselBlokuMu(tip: GorselTipi): boolean {

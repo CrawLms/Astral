@@ -51,6 +51,7 @@ import {
 import { GeometriBlok } from "@/components/cizim/geometri-blok";
 import { AkisSemasiBlok, TabloBlok, ZamanCizelgesiBlok } from "@/components/cizim/akis-ve-tablo";
 import { HazirSahneBlok } from "@/components/cizim/sablon-blok";
+import { IllustrasyonResimBlok } from "@/components/cizim/illustrasyon-resim-blok";
 import { latexGorseli, type HazirGorsel } from "@/lib/gorsel-donustur";
 import { guzelAdim, ifadeDerle } from "@/lib/matematik";
 import { duzYaziyaCevir } from "@/lib/metin-temizle";
@@ -68,6 +69,7 @@ import {
   type GrafikAksiyonu,
   type HaritaAksiyonu,
   type HazirSahneAksiyonu,
+  type IllustrasyonResimAksiyonu,
   type Sahne,
   type TabloAksiyonu,
   type ZamanCizelgesiAksiyonu,
@@ -831,6 +833,14 @@ function blokIcerigi({
       return <TabloBlok parcalar={liste as Parca<TabloAksiyonu>[]} blokId={blokId} kutu={blok.kutu} />;
     case "hazir_sahne":
       return <HazirSahneBlok parcalar={liste as Parca<HazirSahneAksiyonu>[]} blokId={blokId} kutu={blok.kutu} />;
+    case "illustrasyon_resim":
+      return (
+        <IllustrasyonResimBlok
+          parcalar={liste as Parca<IllustrasyonResimAksiyonu>[]}
+          tumAksiyonlar={tumBlokAksiyonlari as IllustrasyonResimAksiyonu[]}
+          kutu={blok.kutu}
+        />
+      );
     case "formul_ve_not":
       return <FormulBlok parcalar={liste as Parca<FormulAksiyonu>[]} tumAksiyonlar={tumBlokAksiyonlari as FormulAksiyonu[]} kutu={blok.kutu} />;
     case "fotograf":

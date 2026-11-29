@@ -12,16 +12,8 @@ import { useOynatici } from "@/hooks/use-oynatici";
 import { ANAHTARLAR, oku, sil, yaz } from "@/lib/depolama";
 import type { HazirGorsel } from "@/lib/gorsel-donustur";
 import { birlesikGorselAl } from "@/lib/ogretmen-cizim";
-import { cizimKalitesiniYukselt } from "@/lib/cizim-kalitesi";
+import { resimleriOnYukle } from "@/lib/resim-onbellek";
 import { tahtaFontlariniHazirla } from "@/lib/el-yazisi";
-import {
-  ILLUSTRASYON_PAKETI,
-  illustrasyonGerekenSahneler,
-  illustrasyonIstegiHazirla,
-  illustrasyonuUygula,
-  type IllustrasyonKatmani,
-  type IllustrasyonYaniti,
-} from "@/lib/sahne-cesitlilik";
 import { GorevKarti, SahneCizelgesi } from "./sahne-cizelgesi";
 import { BosTahtaIpucu, TahtaYukleniyor } from "./tahta-ipuclari";
 import type { Tema } from "./beyaz-tahta";
@@ -87,18 +79,10 @@ export default function DersUygulamasi() {
   const [test, setTest] = useState<TestSorusu[] | null>(null);
   const [testYukleniyor, setTestYukleniyor] = useState(false);
 
-  const kayitRef = useRef<KayitliDers | null>(null);
-  const dersNesliRef = useRef(0);
-  const kaliteNesliRef = useRef(0);
-  const kaliteAtlaRef = useRef<(() => void) | null>(null);
-  const [kaliteAtlanabilir, setKaliteAtlanabilir] = useState(false);
-  const kaliteyiAtla = useCallback(() => kaliteAtlaRef.current?.(), []);
-  const bekleyenIllustrasyonRef = useRef(new Map<number, IllustrasyonKatmani[]>());
-  const bekleyenleriUygulaRef = useRef<() => void>(() => {});
+  const anlatimNesliRef = useRef(0);
 
   const sahneDegisti = useCallback(() => {
     setGorevSonuc(null);
-    bekleyenleriUygulaRef.current();
   }, []);
 
   const oynatici = useOynatici({ apiRef, sesAcik, hiz, onSahne: sahneDegisti, onVurus: vurusYoksay });
@@ -107,70 +91,6 @@ export default function DersUygulamasi() {
   useEffect(() => {
     yukleRef.current = oynatici.yukle;
   }, [oynatici.yukle]);
-
-  const { sahneleriGuncelle } = oynatici;
-  const bekleyenleriUygula = useCallback(() => {
-    const bekleyen = bekleyenIllustrasyonRef.current;
-    if (!bekleyen.size) return;
-    sahneleriGuncelle((sahne, sira) => {
-      const katmanlar = bekleyen.get(sira);
-      if (!katmanlar || sahne.ek) return sahne;
-      bekleyen.delete(sira);
-      return illustrasyonuUygula(sahne, katmanlar);
-    });
-  }, [sahneleriGuncelle]);
-  useEffect(() => {
-    bekleyenleriUygulaRef.current = bekleyenleriUygula;
-  }, [bekleyenleriUygula]);
-
-  // Ana anlatım yüklendikten sonra kalıbı tekrar eden sahneler için arka planda sahneye özel illüstrasyon ister;
-  // ders oynamaya hemen başlar, illüstrasyonlar geldikçe henüz oynatılmayan sahnelere uygulanır ve kaydedilir.
-  const illustrasyonlariIste = useCallback(
-    (kayit: KayitliDers) => {
-      const nesil = ++dersNesliRef.current;
-      kayitRef.current = kayit;
-      bekleyenIllustrasyonRef.current.clear();
-      const siralar = illustrasyonGerekenSahneler(kayit.sahneler);
-      for (let i = 0; i < siralar.length; i += ILLUSTRASYON_PAKETI) {
-        const paket = siralar.slice(i, i + ILLUSTRASYON_PAKETI);
-        fetch("/api/tahta", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            mode: "illustrasyon",
-            seviye,
-            ders: kayit.konu.ders,
-            uniteBaslik: kayit.konu.baslik,
-            sahneler: paket.map((sira) => illustrasyonIstegiHazirla(kayit.sahneler[sira], sira)),
-          }),
-        })
-          .then((r) => r.json() as Promise<IllustrasyonYaniti>)
-          .then((veri) => {
-            if (nesil !== dersNesliRef.current || "hata" in veri) return;
-            const guncelKayit = kayitRef.current;
-            if (!guncelKayit) return;
-            const gelen = new Map(veri.cizimler.map((c) => [c.sira, c.katmanlar]));
-            for (const [sira, katmanlar] of gelen) bekleyenIllustrasyonRef.current.set(sira, katmanlar);
-            const yeniKayit = {
-              ...guncelKayit,
-              sahneler: guncelKayit.sahneler.map((s, sira) => {
-                const katmanlar = gelen.get(sira);
-                return katmanlar ? illustrasyonuUygula(s, katmanlar) : s;
-              }),
-            };
-            kayitRef.current = yeniKayit;
-            yaz(ANAHTARLAR.ders, yeniKayit);
-            bekleyenleriUygulaRef.current();
-          })
-          .catch(() => {});
-      }
-    },
-    [seviye],
-  );
-  const illustrasyonlariIsteRef = useRef(illustrasyonlariIste);
-  useEffect(() => {
-    illustrasyonlariIsteRef.current = illustrasyonlariIste;
-  }, [illustrasyonlariIste]);
 
   useEffect(() => {
     let iptal = false;
@@ -209,7 +129,7 @@ export default function DersUygulamasi() {
         setKonu(ders.konu);
         setKonuMetni(ders.metin);
         yukleRef.current(ders.sahneler, false);
-        illustrasyonlariIsteRef.current(ders);
+        resimleriOnYukle(ders.sahneler);
       }
       setHazir(true);
     })();
@@ -258,8 +178,7 @@ export default function DersUygulamasi() {
 
   const anlatimIste = useCallback(
     async (yeniKonu: Konu, metin: string, altKonular: string[] = []) => {
-      const nesil = ++kaliteNesliRef.current;
-      kaliteAtlaRef.current?.();
+      const nesil = ++anlatimNesliRef.current;
       setHata(null);
       setTest(null);
       if (mobilMi()) setKenarAcik(false);
@@ -283,52 +202,27 @@ export default function DersUygulamasi() {
         });
         const veri = (await yanit.json()) as AnlatYaniti;
         if ("hata" in veri) {
-          if (nesil === kaliteNesliRef.current) setHata(veri.hata);
+          if (nesil === anlatimNesliRef.current) setHata(veri.hata);
           return;
         }
-        if (nesil !== kaliteNesliRef.current) return;
+        if (nesil !== anlatimNesliRef.current) return;
 
-        // Ders başlamadan önce Astra her sahnenin çizimini puanlar, 8/10'un altındakileri yeniden çizer ve tekrar kontrol eder.
-        let atlandi = false;
-        const atla = new Promise<null>((resolve) => {
-          kaliteAtlaRef.current = () => {
-            atlandi = true;
-            resolve(null);
-          };
-        });
-        setKaliteAtlanabilir(true);
-        const iyilestirilmis = await Promise.race([
-          cizimKalitesiniYukselt(veri.sahneler, {
-            seviye,
-            ders: yeniKonu.ders,
-            uniteBaslik: yeniKonu.baslik,
-            ilerleme: (m) => {
-              if (nesil === kaliteNesliRef.current && !atlandi) setYukleniyor(m);
-            },
-            gecerli: () => nesil === kaliteNesliRef.current && !atlandi,
-          }).catch(() => null),
-          atla,
-        ]);
-        if (nesil !== kaliteNesliRef.current) return;
-        const sahneler = iyilestirilmis ?? veri.sahneler;
+        const sahneler = veri.sahneler;
+        // İllüstrasyon resimleri ücretsiz Resim AI'dan ders başlar başlamaz arka planda (en fazla 3 eşzamanlı) önbelleğe alınır.
+        resimleriOnYukle(sahneler);
 
         setKonu(yeniKonu);
         setKonuMetni(metin);
         const kayit: KayitliDers = { konu: yeniKonu, metin, sahneler };
         yaz(ANAHTARLAR.ders, kayit);
         oynatici.yukle(sahneler);
-        illustrasyonlariIste(kayit);
       } catch {
-        if (nesil === kaliteNesliRef.current) setHata("Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.");
+        if (nesil === anlatimNesliRef.current) setHata("Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.");
       } finally {
-        if (nesil === kaliteNesliRef.current) {
-          kaliteAtlaRef.current = null;
-          setKaliteAtlanabilir(false);
-          setYukleniyor(null);
-        }
+        if (nesil === anlatimNesliRef.current) setYukleniyor(null);
       }
     },
-    [ogretmenModu, seviye, oynatici, illustrasyonlariIste],
+    [ogretmenModu, seviye, oynatici],
   );
 
   const uniteyiAnlat = useCallback(
@@ -358,9 +252,6 @@ export default function DersUygulamasi() {
   }, []);
 
   const sifirla = useCallback(() => {
-    dersNesliRef.current++;
-    kayitRef.current = null;
-    bekleyenIllustrasyonRef.current.clear();
     oynatici.yukle([], false);
     setUniteler([]);
     setSayfalar([]);
@@ -411,6 +302,7 @@ export default function DersUygulamasi() {
           setHata(veri.hata);
           return false;
         }
+        resimleriOnYukle([{ baslik: "", vuruslar: veri.vuruslar }]);
         oynatici.cevabiAnlat(
           {
             baslik: fotograf ? "Adım adım çözüm" : "Öğretmenin açıklaması",
@@ -450,16 +342,9 @@ export default function DersUygulamasi() {
           setHata(veri.hata);
           return false;
         }
-        // Ders sahneleri gibi özel çizim de tahtaya gelmeden önce Astra'ya görerek puanlatılır; 8/10'un altındaysa yeniden çizilir.
         const taslak: Sahne = { baslik: "Özel çizim", vuruslar: veri.vuruslar };
-        const [iyilestirilmis] = await cizimKalitesiniYukselt([taslak], {
-          seviye,
-          ders: konu?.ders,
-          uniteBaslik: konu?.baslik ?? "Özel çizim",
-          ilerleme: setYukleniyor,
-          gecerli: () => true,
-        }).catch(() => [taslak]);
-        oynatici.cevabiAnlat({ baslik: "Özel çizim", vuruslar: (iyilestirilmis ?? taslak).vuruslar }, "gec");
+        resimleriOnYukle([taslak]);
+        oynatici.cevabiAnlat(taslak, "gec");
         return true;
       } catch {
         setHata("Çizim isteği gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.");
@@ -609,7 +494,7 @@ export default function DersUygulamasi() {
           />
           <KalemKatmani apiRef={apiRef} canliRef={oynatici.canliRef} />
           {!oynatici.sahneler.length && !yukleniyor && <BosTahtaIpucu kitapVar={uniteler.length > 0} />}
-          {yukleniyor && <TahtaYukleniyor metin={yukleniyor} onAtla={kaliteAtlanabilir ? kaliteyiAtla : undefined} />}
+          {yukleniyor && <TahtaYukleniyor metin={yukleniyor} />}
           {oynatici.gorev && (
             <GorevKarti
               gorev={oynatici.gorev}
