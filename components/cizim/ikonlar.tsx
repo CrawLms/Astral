@@ -521,6 +521,21 @@ export function ikonAdiniCoz(ad: string): IkonAdi | null {
   return null;
 }
 
+// Astra'nın illüstrasyonlarında <use href='#ikon-ad'/> ile çağrılan hazır nesnelerin 80×80 kutudaki SVG yolları.
+// Ana dolgu/kontur rengi çağıran tarafından değiştirilebilir.
+export function ikonSvgYollari(ad: string, renk?: string, dolgu?: string) {
+  const cozulmus = ikonAdiniCoz(ad);
+  if (!cozulmus) return null;
+  return IKON_YOLLARI[cozulmus].map((yol) => ({
+    d: yol.d,
+    stroke: yol.renk === "none" ? "none" : renk && yol.anaStroke ? renk : (yol.renk ?? MUREKKEP),
+    fill: (dolgu && yol.anaDolgu ? dolgu : yol.dolgu) ?? "none",
+    fillOpacity: yol.dolguOpaklik,
+    strokeWidth: yol.kalinlik ?? 2.2,
+    kesikli: Boolean(yol.kesikli),
+  }));
+}
+
 export type IkonCizProps = {
   ad: string;
   x?: number;

@@ -15,6 +15,7 @@ import {
   type Hizalama,
   type Sinir,
 } from "@/components/cizim/ortak";
+import { ikonSvgYollari } from "@/components/cizim/ikonlar";
 import { duzYaziyaCevir } from "@/lib/metin-temizle";
 
 const RENK_DESENI = /^(#[0-9a-f]{3,8}|[a-z]{3,20}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\))$/i;
@@ -104,6 +105,9 @@ export type MarkerTanimi = {
   sekiller: MarkerSekil[];
 };
 
+// Etiket kutusunun yazıya göre yeniden boyutlandırılabilmesi için dikdörtgenin özgün ölçüleri ve çizim seçenekleri saklanır.
+type Dikdortgen = { x: number; y: number; w: number; h: number; rx: number; ry: number; secenek: Options };
+
 const MARKER_ID_DESENI = /^[a-zA-Z_][\w:-]*$/;
 const MARKER_URL_DESENI = /^url\(\s*#([a-zA-Z_][\w:-]*)\s*\)$/;
 
@@ -126,6 +130,7 @@ export type DiyagramOgesi =
       markerStart?: string;
       markerEnd?: string;
       markerMid?: string;
+      dikdortgen?: Dikdortgen;
     }
   | {
       tur: "yazi";
@@ -693,6 +698,10 @@ function yuvarlakDikdortgen(x: number, y: number, w: number, h: number, rx: numb
   return `M${x + rx} ${y} H${x + w - rx} A${rx} ${ry} 0 0 1 ${x + w} ${y + ry} V${y + h - ry} A${rx} ${ry} 0 0 1 ${x + w - rx} ${y + h} H${x + rx} A${rx} ${ry} 0 0 1 ${x} ${y + h - ry} V${y + ry} A${rx} ${ry} 0 0 1 ${x + rx} ${y} Z`;
 }
 
+function dikdortgenCiz({ x, y, w, h, rx, ry, secenek }: Dikdortgen): Drawable {
+  return rx > 0.5 && ry > 0.5 ? gen.path(yuvarlakDikdortgen(x, y, w, h, rx, ry), secenek) : gen.rectangle(x, y, w, h, secenek);
+}
+
 // Küçük ayrıntılar (göz, perçin, doku çizgisi) pürüzle bozulmasın; büyük şekiller el çizimi karakterini korusun.
 function purluluk(boyut: number): Pick<Options, "roughness" | "bowing" | "maxRandomnessOffset"> {
   if (boyut < 28) return { roughness: 0, bowing: 0, maxRandomnessOffset: 0 };
@@ -700,12 +709,27 @@ function purluluk(boyut: number): Pick<Options, "roughness" | "bowing" | "maxRan
   return { roughness: 0.22, bowing: 0.22, maxRandomnessOffset: 1.6 };
 }
 
-export function diyagramCoz(svg: string, anahtar: string): { viewBox: string; ogeler: DiyagramOgesi[]; markerler: MarkerTanimi[] } {
-  const belge = new DOMParser().parseFromString(svg, "image/svg+xml");
-  const kok = belge.documentElement;
-  if (kok.nodeName.toLowerCase() !== "svg" || belge.querySelector("parsererror")) {
-    return { viewBox: VARSAYILAN_VB, ogeler: [], markerler: [] };
-  }
+function svgBelgesiAc(svg: string): { belge: Document; kok: Element } | null {
+  const xml = new DOMParser().parseFromString(svg, "image/svg+xml");
+  if (xml.documentElement.nodeName.toLowerCase() === "svg" && !xml.querySelector("parsererror")) return { belge: xml, kok: xml.documentElement };
+  // Model bazen bir </g> kapatmayı unutuyor ya da çıplak '&' yazıyor; katı XML çözümleyici o zaman bütün katmanı
+  // boş bırakır. HTML çözümleyici aynı SVG'yi tarayıcının sayfada yaptığı gibi hoşgörüyle onarır.
+  const html = new DOMParser().parseFromString(`<!doctype html><body>${svg}</body>`, "text/html");
+  const kok = html.querySelector("svg");
+  return kok ? { belge: html, kok } : null;
+}
+
+// oncekiKatmanlar: aynı bloğun önceki katmanlarında çizilmiş ögelerin imzaları. Model sonraki katmanda önceki
+// parçaları birebir tekrar ettiğinde onlar ikinci kez çizilmez (çift kontur, kayan kopya etiket oluşmaz).
+export function diyagramCoz(
+  svg: string,
+  anahtar: string,
+  oncekiKatmanlar?: Set<string>,
+): { viewBox: string; ogeler: DiyagramOgesi[]; markerler: MarkerTanimi[] } {
+  const buKatman = new Set<string>();
+  const cozulen = svgBelgesiAc(svg);
+  if (!cozulen) return { viewBox: VARSAYILAN_VB, ogeler: [], markerler: [] };
+  const { belge, kok } = cozulen;
   const vb = kok.getAttribute("viewBox")?.trim() ?? "";
   const viewBox = /^-?[\d.]+([\s,]+-?[\d.]+){3}$/.test(vb) && viewBoxCoz(vb).w > 0 && viewBoxCoz(vb).h > 0 ? vb : VARSAYILAN_VB;
   const markerler = markerleriOku(kok);
@@ -726,6 +750,30 @@ export function diyagramCoz(svg: string, anahtar: string): { viewBox: string; og
       .reduce<[number, number][]>((acc, v, i, a) => (i % 2 === 0 && Number.isFinite(v) && Number.isFinite(a[i + 1]) ? [...acc, [v, a[i + 1]]] : acc), []);
 
   let grupSayaci = 0;
+
+  // Belgede tanımlı olmayan '#ikon-gunes' gibi kimlikler hazır nesne kitaplığından üretilir; width/height boyutu,
+  // fill ve stroke ana dolgu/kontur rengini belirler. Yollar açık renklerle yazılır ki <use> mirası onları bozmasın.
+  const hazirIkon = (id: string, kullanan: Element): Element | undefined => {
+    const ad = /^ikon[-_:](.+)$/i.exec(id)?.[1];
+    const yollar = ad ? ikonSvgYollari(ad, kullanan.getAttribute("stroke") ?? undefined, kullanan.getAttribute("fill") ?? undefined) : null;
+    if (!yollar) return undefined;
+    const boyut = aralikta(sayi(kullanan, "width", sayi(kullanan, "height", 80)), 16, 600);
+    const ns = "http://www.w3.org/2000/svg";
+    const g = belge.createElementNS(ns, "g");
+    g.setAttribute("transform", `scale(${boyut / 80})`);
+    for (const y of yollar) {
+      const p = belge.createElementNS(ns, "path");
+      p.setAttribute("d", y.d);
+      p.setAttribute("stroke", y.stroke);
+      p.setAttribute("fill", y.fill);
+      p.setAttribute("stroke-width", String(y.strokeWidth));
+      p.setAttribute("stroke-opacity", "1");
+      p.setAttribute("fill-opacity", String(y.fillOpacity ?? 1));
+      p.setAttribute("stroke-dasharray", y.kesikli ? "6 6" : "0");
+      g.appendChild(p);
+    }
+    return g;
+  };
 
   const mirasHesapla = (el: Element, ust: Miras, ekDonusum = ""): Miras | null => {
     const stil = stilAl(el, kurallar);
@@ -838,6 +886,7 @@ export function diyagramCoz(svg: string, anahtar: string): { viewBox: string; og
     let yap: ((o: Options) => Drawable) | null = null;
     let boyut = 0;
     let markerYol: string | undefined;
+    let dikdortgen: Omit<Dikdortgen, "secenek"> | undefined;
     if (ad === "line") {
       const [x1, y1, x2, y2] = [sayi(el, "x1"), sayi(el, "y1"), sayi(el, "x2"), sayi(el, "y2")];
       boyut = Math.hypot(x2 - x1, y2 - y1);
@@ -851,7 +900,8 @@ export function diyagramCoz(svg: string, anahtar: string): { viewBox: string; og
       const ryHam = sayiCoz(el.getAttribute("ry") ?? undefined);
       const rx = aralikta(rxHam ?? ryHam ?? 0, 0, w / 2);
       const ry = aralikta(ryHam ?? rxHam ?? 0, 0, h / 2);
-      yap = rx > 0.5 && ry > 0.5 ? (o) => gen.path(yuvarlakDikdortgen(x, y, w, h, rx, ry), o) : (o) => gen.rectangle(x, y, w, h, o);
+      yap = (o) => dikdortgenCiz({ x, y, w, h, rx, ry, secenek: o });
+      dikdortgen = { x, y, w, h, rx, ry };
     } else if (ad === "circle") {
       const r = sayi(el, "r");
       if (r <= 0) return;
@@ -925,6 +975,7 @@ export function diyagramCoz(svg: string, anahtar: string): { viewBox: string; og
       markerStart,
       markerEnd,
       markerMid,
+      dikdortgen: dikdortgen && !matris && !m.donusum ? { ...dikdortgen, secenek: o } : undefined,
     });
   };
 
@@ -934,7 +985,7 @@ export function diyagramCoz(svg: string, anahtar: string): { viewBox: string; og
     if (ATLANANLAR.has(ad)) return;
     if (ad === "use") {
       const href = (el.getAttribute("href") ?? el.getAttribute("xlink:href") ?? "").trim();
-      const hedef = href.startsWith("#") ? kimlikler.get(href.slice(1)) : undefined;
+      const hedef = href.startsWith("#") ? (kimlikler.get(href.slice(1)) ?? hazirIkon(href.slice(1), el)) : undefined;
       if (!hedef || ust.useDerinligi >= 4 || hedef.contains(el)) return;
       const m = mirasHesapla(el, ust, `translate(${sayi(el, "x")} ${sayi(el, "y")})`);
       if (!m) return;
@@ -946,9 +997,16 @@ export function diyagramCoz(svg: string, anahtar: string): { viewBox: string; og
     const ekDonusum = ad === "svg" && el !== kok ? `translate(${sayi(el, "x")} ${sayi(el, "y")})` : "";
     const m = mirasHesapla(el, ust, ekDonusum);
     if (!m) return;
-    if (KAPSAYICILAR.has(ad)) gez(el, m);
-    else if (ad === "text") yaziIsle(el, m);
-    else if (SEKILLER.has(ad)) sekilIsle(el, ad, m);
+    if (KAPSAYICILAR.has(ad)) {
+      gez(el, m);
+      return;
+    }
+    if (ad !== "text" && !SEKILLER.has(ad)) return;
+    const imza = `${m.donusum}|${el.outerHTML}`;
+    if (oncekiKatmanlar?.has(imza)) return;
+    buKatman.add(imza);
+    if (ad === "text") yaziIsle(el, m);
+    else sekilIsle(el, ad, m);
   };
 
   function gez(kap: Element, m: Miras) {
@@ -965,13 +1023,49 @@ export function diyagramCoz(svg: string, anahtar: string): { viewBox: string; og
     useDerinligi: 0,
   });
   if (kokMirasi) gez(kok, { ...kokMirasi, donusum: "" });
-  return { viewBox, ogeler, markerler };
+  for (const imza of buKatman) oncekiKatmanlar?.add(imza);
+  // Öğretmen önce çizer, sonra yazar: sabit yazılar katmanın şekillerinden sonra çizilir ki hiçbir etiket bir şeklin
+  // altında kaybolmasın. Hareketli gruplar bölünmez, çünkü tahta onları ardışık ögeler olarak canlandırır.
+  const sabitYazi = (o: DiyagramOgesi) => o.tur === "yazi" && !o.hareket;
+  return { viewBox, ogeler: [...ogeler.filter((o) => !sabitYazi(o)), ...ogeler.filter(sabitYazi)], markerler };
 }
 
 const DIYAGRAM_MAKS_OLCEK = 1.25;
 // Yazı boyutları üç kademeye oturtulur: etiket, vurgu ve başlık; böylece tahtada hiyerarşi korunur ama karmaşa olmaz.
 const YAZI_KADEMESI = { normal: 20, buyuk: 26, dev: 32 };
 const kademe = (ekrandaki: number) => (ekrandaki >= 31 ? YAZI_KADEMESI.dev : ekrandaki >= 25 ? YAZI_KADEMESI.buyuk : YAZI_KADEMESI.normal);
+
+export function katmanlariCoz(svgler: string[], blokId: string) {
+  const gorulen = new Set<string>();
+  return svgler.map((svg, i) => diyagramCoz(svg, `${blokId}-${i}`, gorulen));
+}
+
+// El yazısı fontu modelin tahmin ettiğinden geniştir ve yazılar kademeye büyütülür; vurgu/etiket kutusu yazıyı
+// taşırmasın diye kutu, içindeki yazıların ölçülen genişliğine göre (yalnızca büyüyerek) yeniden çizilir.
+function etiketKutulariniSigdir(liste: DiyagramOgesi[]) {
+  const yazilar = liste.filter((o): o is Extract<DiyagramOgesi, { tur: "yazi" }> => o.tur === "yazi" && !o.donusum);
+  for (const o of liste) {
+    const d = o.tur === "sekil" ? o.dikdortgen : undefined;
+    if (o.tur !== "sekil" || !d || d.h > 110 || d.w > 460) continue;
+    const icindekiler = yazilar.filter((t) => {
+      const ortaY = t.ozgunY - t.ozgunBoyut * 0.35;
+      return t.hareket?.grup === o.hareket?.grup && t.x > d.x && t.x < d.x + d.w && ortaY > d.y && ortaY < d.y + d.h;
+    });
+    // Yazının çok üstünde yükseklikteki kutu bir etiket kutusu değil, içinde etiket olan bir nesnedir (bina, kap, tablo).
+    const satirlar = icindekiler.reduce((t, y) => t + y.ozgunBoyut * 1.4, 0);
+    if (!icindekiler.length || d.h > satirlar * 2 + 16) continue;
+    const kapsam = icindekiler.map((t) => yaziSiniri({ ...t, y: t.ozgunY })).reduce(birlestir);
+    const pay = Math.max(...icindekiler.map((t) => t.boyut)) * 0.45;
+    const x0 = Math.min(d.x, kapsam.x0 - pay);
+    const x1 = Math.max(d.x + d.w, kapsam.x1 + pay);
+    const y0 = Math.min(d.y, kapsam.y0 - pay * 0.4);
+    const y1 = Math.max(d.y + d.h, kapsam.y1 + pay * 0.4);
+    const yeni = { ...d, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    const ayni = Math.abs(yeni.w - d.w) < 0.5 && Math.abs(yeni.h - d.h) < 0.5;
+    o.cizim = ayni ? dikdortgenCiz(d) : dikdortgenCiz(yeni);
+    o.sinir = cizimSiniri(o.cizim);
+  }
+}
 
 export function diyagramHazirla(parcalar: DiyagramOgesi[][], ilkViewBox: string, kutuW: number, kutuH: number) {
   const yazilar = parcalar.flat().filter((o): o is Extract<DiyagramOgesi, { tur: "yazi" }> => o.tur === "yazi");
@@ -998,6 +1092,7 @@ export function diyagramHazirla(parcalar: DiyagramOgesi[][], ilkViewBox: string,
       }
       i = j;
     }
+    for (const liste of parcalar) etiketKutulariniSigdir(liste);
     viewBox = diyagramDuzenle(parcalar, ilkViewBox);
   }
   const v = viewBoxCoz(viewBox);
@@ -1043,7 +1138,7 @@ const opak = (v: number) => (v < 1 ? Number(v.toFixed(3)) : undefined);
 // Tahtadaki DiyagramBlok'un tamamlanmış (p = 1) hâlini aynı motor ve aynı tohumlarla düz SVG metni olarak üretir.
 // Kalite değerlendiricisi böylece öğrencinin tahtada göreceği çizimin birebir aynısını görür.
 export function diyagramStatikSvg(svgler: string[], blokId: string, w: number, h: number, ekCss = ""): string {
-  const cozumler = svgler.map((svg, i) => diyagramCoz(svg, `${blokId}-${i}`));
+  const cozumler = katmanlariCoz(svgler, blokId);
   const viewBox = diyagramHazirla(
     cozumler.map((c) => c.ogeler),
     cozumler[0]?.viewBox ?? VARSAYILAN_VB,

@@ -11,7 +11,9 @@ kayıpsız ve en güzel hâliyle görünsün; kalite değerlendiricisi de tahtad
 4. SVG çözümleyiciyi ayrı bir çizim motoruna taşı ve güçlendir (style/class, opaklık, stroke='none', yuvarlak köşe, tspan, kalın yazı, gradyan, use, tarama dolgusu, öge sınırı, boyuta göre pürüzlülük) — TAMAMLANDI
 5. Tahtada görünenle değerlendiricinin gördüğünü eşitle: aynı motordan statik SVG üret, fontu göm, PNG'ye çevir — TAMAMLANDI
 6. Astra'nın SVG talimatlarını yeni yeteneklere göre güncelle — TAMAMLANDI
-7. Tip kontrolü + lint, önizlemede doğrula, commit + push
+7. Tip kontrolü + lint, önizlemede doğrula
+8. Astra'dan gerçek çizimler üret, motordan geçir ve genel çizim kalitesini 10 üzerinden puanla (hedef ≥ 8; altındaysa düzelt ve tekrarla)
+9. Commit + push; tüm adımlar bittiyse bu dosyayı sil
 
 ## Yapılan İşlemler
 

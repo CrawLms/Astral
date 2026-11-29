@@ -10,8 +10,8 @@ export const AI_AYARLARI = {
   // gpt-6-astra yalnızca "low" | "medium" | "high" destekler; en kaliteli çizim için en üst mod.
   reasoningEffort: "high",
   compat: {
-    maxTokens: 64000,
-    zamanAsimiMs: 280_000,
+    maxTokens: 1000000,
+    zamanAsimiMs: 2800_000,
     modelListesiZamanAsimiMs: 20_000,
   },
 } as const;

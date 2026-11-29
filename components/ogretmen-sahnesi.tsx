@@ -38,7 +38,7 @@ import {
 } from "@/components/cizim/ortak";
 import {
   VARSAYILAN_VB,
-  diyagramCoz,
+  katmanlariCoz,
   diyagramHazirla,
   grupSinirlari,
   hareketMerkezi,
@@ -410,7 +410,7 @@ function DiyagramBlok({
   const markerOnEk = `m${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const svgAnahtari = tumSvgler.join("\u0000");
   const { cozumler, viewBox, gruplar, tumMarkerler } = useMemo(() => {
-    const c = svgAnahtari.split("\u0000").map((svg, i) => diyagramCoz(svg, `${blokId}-${i}`));
+    const c = katmanlariCoz(svgAnahtari.split("\u0000"), blokId);
     const vb = diyagramHazirla(c.map((x) => x.ogeler), c[0]?.viewBox ?? VARSAYILAN_VB, kutu.w, kutu.h);
     const markerHaritasi = new Map<string, MarkerTanimi>();
     for (const x of c) {

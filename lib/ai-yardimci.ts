@@ -119,6 +119,7 @@ export async function sohbetTamamla(model: string, messages: SohbetMesaji[]): Pr
   });
   const data = await yanit.json().catch(() => null);
   const icerik = data?.choices?.[0]?.message?.content;
+  console.log("[v0] usage:", JSON.stringify(data?.usage), "finish:", data?.choices?.[0]?.finish_reason, "model:", data?.model);
   if (typeof icerik !== "string" || !icerik.trim()) {
     throw new AiHatasi("Yapay zekâ boş bir yanıt döndürdü.", 502);
   }
@@ -152,7 +153,38 @@ function parantezleriTamamla(json: string) {
   return dizede || !yigin.length ? json : json + yigin.reverse().join("");
 }
 
-function jsonDene<T>(metin: string): T | undefined {
+// Model çok satırlı SVG'yi JSON dizesine ham satır sonlarıyla ya da SVG yorumunun içinde kaçışsız çift tırnakla
+// yazabiliyor; bu JSON'u geçersiz kılar ve yeniden çizim tümüyle kaybolur. Dize içindeki kontrol karakterleri
+// kaçışlanır; ardından JSON'un devam edemeyeceği bir karakter gelen çift tırnak dizenin parçası sayılır.
+function dizeleriOnar(json: string) {
+  let sonuc = "";
+  let dizede = false;
+  for (let i = 0; i < json.length; i++) {
+    const k = json[i];
+    if (dizede && k === "\\") {
+      sonuc += k + (json[i + 1] ?? "");
+      i++;
+      continue;
+    }
+    if (dizede && k === '"') {
+      const sonraki = json.slice(i + 1).match(/\S/)?.[0];
+      if (sonraki !== undefined && !",}]:".includes(sonraki)) {
+        sonuc += '\\"';
+        continue;
+      }
+    }
+    if (k === '"') dizede = !dizede;
+    if (dizede && k < " ") {
+      sonuc += k === "\n" ? "\\n" : k === "\r" ? "\\r" : k === "\t" ? "\\t" : " ";
+      continue;
+    }
+    sonuc += k;
+  }
+  return sonuc;
+}
+
+function jsonDene<T>(hamMetin: string): T | undefined {
+  const metin = dizeleriOnar(hamMetin);
   const onarilmis = gecersizKacislariOnar(metin);
   for (const aday of [metin, onarilmis, parantezleriTamamla(metin), parantezleriTamamla(onarilmis)]) {
     try {
@@ -173,6 +205,8 @@ export function jsonCikar<T>(metin: string): T {
     const parca = jsonDene<T>(temiz.slice(bas, son + 1));
     if (parca !== undefined) return parca;
   }
+  console.log("[v0] JSON hatası, uzunluk:", metin.length);
+  import("node:fs").then((fs) => fs.writeFileSync(`/tmp/astra/hatali-${Date.now()}.txt`, metin)).catch(() => {});
   throw new AiHatasi("Yapay zekâ geçerli bir JSON döndürmedi. Lütfen tekrar deneyin.", 502);
 }
 
