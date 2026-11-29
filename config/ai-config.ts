@@ -5,7 +5,7 @@ import "server-only";
 // böylece gizli anahtarı herkese açık bir repoya yazmak zorunda kalmazsınız.
 export const AI_AYARLARI = {
   baseUrl: "https://api.noxery.net/v1",
-  apiKey: "nox-565160dea3276d344adfd28db25c5ddedb40abe9fd643326",
+  apiKey: "nox-54626b3a878d1624d4aea7c79bc4bf9bdeb70f483b26338e",
   varsayilanModel: "claude-opus-5.5",
   // gpt-6-astra yalnızca "low" | "medium" | "high" destekler. Model artık ham SVG çizmediği için
   // (illüstrasyonları ücretsiz Resim AI üretir) orta mod hem yeterli hem çok daha az token harcar.
