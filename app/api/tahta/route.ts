@@ -237,6 +237,48 @@ ${YARATICI_TAHTA}
 YALNIZCA şu JSON'u döndür:
 {"baslik":"...","gorselPlan":"...","miniSoru":null,"miniGorev":null,"vuruslar":[{"id":"v1","soz":"...","aksiyonlar":[]}]}`;
 
+const SOKRATIK_TEK_SAHNE_TALIMATI = `${OGRETMEN_KIMLIGI} Sokratik yöntemle öğretirsin; cevabı veya çözümün tamamını ASLA doğrudan verme.
+Bütün dersin sahne planı ve bu sahnenin kitap metni veriliyor; sen YALNIZCA istenen sahneyi üretiyorsun.
+Tahtaya yalnızca soruyu, verilenleri, şemayı ve küçük ipuçlarını çiz. Son vuruş daima öğrenciye bir soruyla bitsin.
+"miniSoru" bu sahnede zorunlu: öğrencinin kendi başına yazarak veya çizerek cevaplayacağı soru.
+${GOREV_KURALI}
+${VURUS_KURALLARI}
+${CIZIM_STILI}
+${GORSEL_KURALLARI}
+${YARATICI_TAHTA}
+YALNIZCA şu JSON'u döndür:
+{"baslik":"...","gorselPlan":"...","miniSoru":"...","miniGorev":null,"vuruslar":[{"id":"v1","soz":"...","aksiyonlar":[]}]}`;
+
+// Yapay zekâ hiçbir sahne üretemediğinde (model hatası, süre bütçesi, bozuk yanıt) ders tümüyle kaybolmasın diye
+// ünite metninden basit bir okuma dersi kurulur. Tahta boş kalmaz ama bu bir "anlatım" değil, metnin tahtaya
+// dökülmüş hâlidir; çağıran taraf yedeği ayrıca işaretler.
+function metindenDersKur(baslik: string, metin: string): Sahne[] {
+  const temiz = metin.replace(/\r/g, "").trim();
+  if (!temiz) return [];
+  const parcalar = temiz
+    .split(/\n\s*\n/)
+    .map((p) => p.replace(/\s+/g, " ").trim())
+    .filter((p) => p.length > 0);
+  const cumleler = parcalar.flatMap((p) => p.match(/[^.!?…]+[.!?…]*/g)?.map((c) => c.trim()).filter(Boolean) ?? []);
+  if (cumleler.length === 0) return [];
+
+  const VURUS_CUMLE = 3;
+  const vuruslar: Vurus[] = [];
+  for (let i = 0; i < cumleler.length && vuruslar.length < 12; i += VURUS_CUMLE) {
+    const soz = cumleler.slice(i, i + VURUS_CUMLE).join(" ").slice(0, 400);
+    if (!soz) continue;
+    const not = cumleler[Math.min(i, cumleler.length - 1)].slice(0, 160);
+    vuruslar.push({
+      id: `v${vuruslar.length + 1}`,
+      soz,
+      aksiyonlar: [{ tip: "formul_ve_not", gorsel: "f1", not, renk: "normal" }],
+    });
+  }
+  if (vuruslar.length === 0) return [];
+
+  return [sahneleriTemizle([{ baslik, gorselPlan: "Ünite metni tahtaya döküldü.", miniSoru: null, miniGorev: null, vuruslar }])].flat();
+}
+
 type SahnePlani = { baslik: string; ozet: string; gorselPlan: string; miniSoru: string | null };
 
 const SORU_ORTAK = `Öğrencinin gönderdiği tahta görüntüsü, öğretmenin tahtadaki çizimleri (harita, grafik, diyagram) ile öğrencinin üstüne KIRMIZI kalemle yaptığı işaretlerin birleşimidir; işaretlenen yerleri doğrudan görerek değerlendir.
@@ -1408,6 +1450,8 @@ function sahneleriTemizle(ham: unknown): Sahne[] {
 
 const PLAN_MAKS_SAHNE = 12;
 const SAHNE_ESZAMANLI = 3;
+const PLAN_METIN_SINIRI = 18_000;
+const SAHNE_METIN_SINIRI = 12_000;
 
 function sahnePlaniniTemizle(ham: unknown): SahnePlani[] {
   if (!Array.isArray(ham)) return [];
@@ -1426,6 +1470,33 @@ function sahnePlaniniTemizle(ham: unknown): SahnePlani[] {
     .slice(0, PLAN_MAKS_SAHNE);
 }
 
+// Ünite metnini sahne sayısına göre paragraflara böler. Her sahneye yalnızca kendi dilimi verilir; böylece sahne
+// istekleri de ünitenin tamamını taşımaz (hem hız hem süre bütçesi açısından kritik).
+function metniSahnelereBol(metin: string, adet: number): string[] {
+  const parcalar = metin
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parcalar.length === 0) return Array.from({ length: adet }, () => metin);
+  const toplam = parcalar.reduce((t, p) => t + p.length, 0);
+  const hedef = Math.ceil(toplam / adet);
+  const dilimler: string[] = [];
+  let mevcut = "";
+  for (const parca of parcalar) {
+    const devam = mevcut ? `${mevcut}\n\n${parca}` : parca;
+    if (mevcut && devam.length > hedef && dilimler.length < adet - 1) {
+      dilimler.push(mevcut);
+      mevcut = parca;
+    } else {
+      mevcut = devam;
+    }
+  }
+  if (mevcut) dilimler.push(mevcut);
+  // Dilim sayısı sahne sayısına ulaşmadıysa son dilim sonraki sahnelere tekrarlanır.
+  while (dilimler.length < adet) dilimler.push(dilimler[dilimler.length - 1] ?? metin);
+  return dilimler;
+}
+
 // Üniteyi önce küçük bir sahne planına indirger, sonra her sahneyi ayrı istekte üretir. Hiçbir istek tek başına
 // bütün dersi taşımadığı için platformun süre sınırına çarpılmaz; tek sahne eksik kalırsa ders yine çalışır.
 async function uniteleriKademeliAnlat(
@@ -1433,22 +1504,27 @@ async function uniteleriKademeliAnlat(
   params: { baslik: string; metin: string; ders?: string; seviye?: Seviye; sokratik: boolean; altKonular: string[] },
   sonTarih: number,
 ): Promise<Sahne[]> {
+  const simdi = Date.now();
+  // Plan isteği bütçenin en fazla %35'ini kullanır; kalanı sahne üretimine ayrılır. Plan tüm bütçeyi yiyince
+  // sahne döngüsü ilk turda kırılıyor ve hiç sahne üretilmiyordu.
+  const planSonTarih = Math.min(sonTarih, simdi + Math.round((sonTarih - simdi) * 0.35));
   const planMetni = await sohbetTamamla(
     model,
     [
       { role: "system", content: SAHNE_PLANI_TALIMATI },
       {
         role: "user",
-        content: `Ünite: ${params.baslik}\n\n--- ÜNİTE METNİ ---\n${params.metin}`,
+        content: `Ünite: ${params.baslik}\n\n--- ÜNİTE METNİ ---\n${params.metin.slice(0, PLAN_METIN_SINIRI)}`,
       },
     ],
-    sonTarih,
+    planSonTarih,
   );
   const plan = sahnePlaniniTemizle(jsonCikar<{ sahneler?: unknown }>(planMetni).sahneler);
   if (plan.length === 0) return [];
 
   const planOzeti = plan.map((p, i) => `${i + 1}. ${p.baslik} — ${p.ozet}${p.gorselPlan ? ` (görsel: ${p.gorselPlan})` : ""}`).join("\n");
-  const sistem = TEK_SAHNE_TALIMATI + seviyeNotu(params.seviye) + dersNotu(params.ders);
+  const dilimler = metniSahnelereBol(params.metin, plan.length);
+  const sistem = (params.sokratik ? SOKRATIK_TEK_SAHNE_TALIMATI : TEK_SAHNE_TALIMATI) + seviyeNotu(params.seviye) + dersNotu(params.ders);
   const sahneler: Sahne[] = new Array(plan.length);
 
   for (let i = 0; i < plan.length; i += SAHNE_ESZAMANLI) {
@@ -1468,7 +1544,7 @@ async function uniteleriKademeliAnlat(
                   params.altKonular.length ? `Alt konular: ${params.altKonular.join(", ")}` : "",
                   `\n--- DERSİN SAHNE PLANI ---\n${planOzeti}`,
                   `\n--- ŞİMDİ ÜRETİLECEK SAHNE ---\n${sira + 1}. sahne: "${p.baslik}"\nÖzet: ${p.ozet}\nGörsel plan: ${p.gorselPlan}${p.miniSoru ? `\nSorulacak mini soru: ${p.miniSoru}` : ""}`,
-                  `\n--- ÜNİTE METNİ (bu sahneyle ilgili kısmı kullan) ---\n${params.metin}`,
+                  `\n--- BU SAHNENİN KİTAP METNİ ---\n${dilimler[sira].slice(0, SAHNE_METIN_SINIRI)}`,
                 ]
                   .filter(Boolean)
                   .join("\n"),
@@ -1658,11 +1734,22 @@ async function tahtaIstegi(req: Request): Promise<Response> {
       if (sahneler.length === 0) {
         // Kademeli üretim, ilk denemeden ARTAN süreyle ve rotanın toplam bütçesiyle sınırlı çalışır; platform
         // sınırına yaklaşırsa kalan sahneleri üretmeden döner, istemci yine de bir ders alır.
-        sahneler = await uniteleriKademeliAnlat(
-          model,
-          { baslik: govde.baslik ?? "Konu", metin, ders: govde.ders, seviye: govde.seviye, sokratik, altKonular },
-          bitis,
-        );
+        try {
+          sahneler = await uniteleriKademeliAnlat(
+            model,
+            { baslik: govde.baslik ?? "Konu", metin, ders: govde.ders, seviye: govde.seviye, sokratik, altKonular },
+            bitis,
+          );
+        } catch (hata) {
+          if (hata instanceof AiHatasi && [401, 403, 404].includes(hata.status)) throw hata;
+          console.error("[tahta] Kademeli anlatım başarısız:", hata instanceof Error ? hata.message : hata);
+        }
+      }
+
+      if (sahneler.length === 0) {
+        // Yapay zekâ hiç sahne üretemediyse ünite metninden yerel bir ders kurulur: öğrenci boş tahtayla kalmaz.
+        const yedek = metindenDersKur(govde.baslik ?? "Konu", metin);
+        if (yedek.length) return Response.json({ sahneler: yedek, yedek: true });
       }
 
       if (sahneler.length === 0) {

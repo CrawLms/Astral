@@ -11,7 +11,7 @@ export const AI_AYARLARI = {
   // (illüstrasyonları ücretsiz Resim AI üretir) orta mod hem yeterli hem çok daha az token harcar.
   reasoningEffort: "medium",
   compat: {
-    maxTokens: 24000,
+    maxTokens: 100000,
     // Sağlayıcı akışı 46 dakika açık tutabiliyor ama barındırma platformu rota için en fazla `maxDuration` (300 sn)
     // izin veriyor: süre dolunca bağlantı kesiliyor, istemci yarım bir JSON alıp "Sunucuya ulaşılamadı" görüyordu.
     // Bütçe platform sınırının altında tutulur; aşılırsa bağlantı kesilmek yerine düzgün bir hata JSON'u döner.
