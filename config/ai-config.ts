@@ -12,7 +12,11 @@ export const AI_AYARLARI = {
   reasoningEffort: "medium",
   compat: {
     maxTokens: 24000,
-    zamanAsimiMs: 2800_000,
+    // Sağlayıcı akışı 46 dakika açık tutabiliyor ama barındırma platformu rota için en fazla `maxDuration` (300 sn)
+    // izin veriyor: süre dolunca bağlantı kesiliyor, istemci yarım bir JSON alıp "Sunucuya ulaşılamadı" görüyordu.
+    // Bütçe platform sınırının altında tutulur; aşılırsa bağlantı kesilmek yerine düzgün bir hata JSON'u döner.
+    zamanAsimiMs: 240_000,
+    istekButcesiMs: 255_000,
     modelListesiZamanAsimiMs: 20_000,
   },
 } as const;

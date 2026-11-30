@@ -14,6 +14,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { DersSecici } from "./ders-secici";
+import { apiYanitiOku, baglantiHatasi } from "@/lib/api-yaniti";
 import { dersAdiTemizle } from "@/lib/dersler";
 import { pdfMetinleriniCikar, sayfaOzeti, taranmisMi } from "@/lib/pdf-oku";
 import type { PlanYaniti, SayfaMetni, Unite } from "@/lib/types";
@@ -110,15 +111,15 @@ export function KenarCubugu({
           sayfalar: doluSayfalar.map((s) => ({ sayfaNo: s.sayfaNo, ozet: sayfaOzeti(s.metin) })),
         }),
       });
-      const veri = (await yanit.json()) as PlanYaniti;
+      const veri = await apiYanitiOku<PlanYaniti>(yanit, "Plan");
       if ("hata" in veri) {
         setDurum({ tur: "hata", mesaj: veri.hata });
         return;
       }
       onKitapHazir(dosya.name.replace(/\.pdf$/i, ""), sayfalar, veri.uniteler, ders);
       setDurum({ tur: "bos" });
-    } catch {
-      setDurum({ tur: "hata", mesaj: "Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin." });
+    } catch (hata) {
+      setDurum({ tur: "hata", mesaj: baglantiHatasi(hata, "PDF planı") });
     }
   }
 

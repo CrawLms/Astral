@@ -11,6 +11,7 @@ import { MiniTest } from "./mini-test";
 import { useOynatici } from "@/hooks/use-oynatici";
 import { ANAHTARLAR, oku, sil, yaz } from "@/lib/depolama";
 import type { HazirGorsel } from "@/lib/gorsel-donustur";
+import { apiYanitiOku, baglantiHatasi } from "@/lib/api-yaniti";
 import { birlesikGorselAl } from "@/lib/ogretmen-cizim";
 import { resimleriOnYukle } from "@/lib/resim-onbellek";
 import { tahtaFontlariniHazirla } from "@/lib/el-yazisi";
@@ -200,7 +201,7 @@ export default function DersUygulamasi() {
             metin,
           }),
         });
-        const veri = (await yanit.json()) as AnlatYaniti;
+        const veri = await apiYanitiOku<AnlatYaniti>(yanit, "Anlatım");
         if ("hata" in veri) {
           if (nesil === anlatimNesliRef.current) setHata(veri.hata);
           return;
@@ -216,8 +217,8 @@ export default function DersUygulamasi() {
         const kayit: KayitliDers = { konu: yeniKonu, metin, sahneler };
         yaz(ANAHTARLAR.ders, kayit);
         oynatici.yukle(sahneler);
-      } catch {
-        if (nesil === anlatimNesliRef.current) setHata("Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.");
+      } catch (hata) {
+        if (nesil === anlatimNesliRef.current) setHata(baglantiHatasi(hata, "Anlatım"));
       } finally {
         if (nesil === anlatimNesliRef.current) setYukleniyor(null);
       }
@@ -297,7 +298,7 @@ export default function DersUygulamasi() {
             miniSoru: aktifSahne?.miniSoru ?? null,
           }),
         });
-        const veri = (await yanit.json()) as SoruYaniti;
+        const veri = await apiYanitiOku<SoruYaniti>(yanit, "Soru");
         if ("hata" in veri) {
           setHata(veri.hata);
           return false;
@@ -312,8 +313,8 @@ export default function DersUygulamasi() {
           ogretmenModu === "sokratik" ? "bekle" : "gec",
         );
         return true;
-      } catch {
-        setHata("Soru gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.");
+      } catch (hata) {
+        setHata(baglantiHatasi(hata, "Soru"));
         return false;
       } finally {
         setGonderiliyor(false);
@@ -337,7 +338,7 @@ export default function DersUygulamasi() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ mode: "ozel_cizim", seviye, ders: konu?.ders, uniteBaslik: konu?.baslik, tarif }),
         });
-        const veri = (await yanit.json()) as SoruYaniti;
+        const veri = await apiYanitiOku<SoruYaniti>(yanit, "Çizim");
         if ("hata" in veri) {
           setHata(veri.hata);
           return false;
@@ -346,8 +347,8 @@ export default function DersUygulamasi() {
         resimleriOnYukle([taslak]);
         oynatici.cevabiAnlat(taslak, "gec");
         return true;
-      } catch {
-        setHata("Çizim isteği gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.");
+      } catch (hata) {
+        setHata(baglantiHatasi(hata, "Çizim"));
         return false;
       } finally {
         setYukleniyor(null);
@@ -376,11 +377,11 @@ export default function DersUygulamasi() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "test", ders: konu.ders, baslik: konu.baslik, metin: konuMetni }),
       });
-      const veri = (await yanit.json()) as TestYaniti;
+      const veri = await apiYanitiOku<TestYaniti>(yanit, "Test");
       if ("hata" in veri) setHata(veri.hata);
       else setTest(veri.sorular);
-    } catch {
-      setHata("Mini test oluşturulamadı. Bağlantınızı kontrol edin.");
+    } catch (hata) {
+      setHata(baglantiHatasi(hata, "Mini test"));
     } finally {
       setTestYukleniyor(false);
     }

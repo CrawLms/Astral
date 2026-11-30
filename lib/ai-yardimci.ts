@@ -3,6 +3,7 @@ import { AI_AYARLARI } from "@/config/ai-config";
 
 export const VARSAYILAN_MODEL: string = AI_AYARLARI.varsayilanModel;
 const ZAMAN_ASIMI_MS: number = AI_AYARLARI.compat.zamanAsimiMs;
+export const ISTEK_BUTCESI_MS: number = AI_AYARLARI.compat.istekButcesiMs;
 export const MODEL_LISTESI_ZAMAN_ASIMI_MS: number = AI_AYARLARI.compat.modelListesiZamanAsimiMs;
 
 const MODEL_DESENI = /^[a-z0-9][\w.:/-]{0,127}$/i;
@@ -113,7 +114,7 @@ const geciciHataMi = (hata: unknown) =>
 
 // Akışlı (SSE) yanıtı okuyup içeriği birleştirir. Sağlayıcı akışsız uzun istekleri kendi tarafında zaman aşımına
 // uğratıyor ("GPT-6 Astra timed out"); akışta parçalar sürekli geldiği için bağlantı uzun düşünmelerde de açık kalır.
-async function akisiOku(yanit: Response): Promise<{ icerik: string; bitis?: string }> {
+async function akisiOku(yanit: Response, zamanAsimi = ZAMAN_ASIMI_MS): Promise<{ icerik: string; bitis?: string }> {
   if (!yanit.body) throw new AiHatasi("Yapay zekâ yanıt gövdesi boş.", 502);
   const okuyucu = yanit.body.pipeThrough(new TextDecoderStream()).getReader();
   let tampon = "";
@@ -149,7 +150,7 @@ async function akisiOku(yanit: Response): Promise<{ icerik: string; bitis?: stri
   } catch (hata) {
     if (hata instanceof AiHatasi) throw hata;
     if (hata instanceof Error && (hata.name === "TimeoutError" || hata.name === "AbortError")) {
-      throw new AiHatasi(`Zaman aşımı: Yapay zekâ ${Math.round(ZAMAN_ASIMI_MS / 1000)} saniye içinde yanıtı bitirmedi.`, 504);
+      throw new AiHatasi(`Zaman aşımı: Yapay zekâ ${Math.round(zamanAsimi / 1000)} saniye içinde yanıtı bitirmedi.`, 504);
     }
     throw new AiHatasi(`Yapay zekâ yanıtı yarıda kesildi: ${hata instanceof Error ? hata.message : String(hata)}`, 502);
   }
@@ -171,18 +172,28 @@ function butceliMesajlar(messages: SohbetMesaji[], sinir: number): SohbetMesaji[
   );
 }
 
-async function tekIstek(model: string, messages: SohbetMesaji[], reasoningEffort: string, dusunmeSiniri: number): Promise<string> {
-  const yanit = await apiIstegi("/chat/completions", {
-    method: "POST",
-    body: JSON.stringify({
-      model,
-      messages: butceliMesajlar(messages, dusunmeSiniri),
-      stream: true,
-      max_tokens: AI_AYARLARI.compat.maxTokens,
-      reasoning_effort: reasoningEffort,
-    }),
-  });
-  const { icerik, bitis } = await akisiOku(yanit);
+async function tekIstek(
+  model: string,
+  messages: SohbetMesaji[],
+  reasoningEffort: string,
+  dusunmeSiniri: number,
+  zamanAsimi: number,
+): Promise<string> {
+  const yanit = await apiIstegi(
+    "/chat/completions",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        model,
+        messages: butceliMesajlar(messages, dusunmeSiniri),
+        stream: true,
+        max_tokens: AI_AYARLARI.compat.maxTokens,
+        reasoning_effort: reasoningEffort,
+      }),
+    },
+    zamanAsimi,
+  );
+  const { icerik, bitis } = await akisiOku(yanit, zamanAsimi);
   // Tavana cevabın daha başındayken çarpıldıysa yarım çıktı kurtarılamaz; yeniden denenir. Uzun bir cevabın sonu
   // kesildiyse JSON onarımı çoğu sahneyi kurtarabildiği için çıktı olduğu gibi kullanılır.
   if (bitis === "length" && icerik.trim().length < 4_000) throw new DusunceTavaniHatasi();
@@ -204,23 +215,43 @@ class DusunceTavaniHatasi extends AiHatasi {
 const DUSUNME_SINIRLARI = [10_000, 4_000, 2_000];
 
 // Geçici sağlayıcı hatalarında (tavana çarpma, zaman aşımı, 502/503, aşırı yük) otomatik yeniden dener.
-export async function sohbetTamamla(model: string, messages: SohbetMesaji[]): Promise<string> {
+// Toplam süre `istekButcesiMs` ile sınırlıdır: platform rotayı `maxDuration` sonunda kesmeden önce burada durulur,
+// böylece istemci yarım JSON yerine anlaşılır bir hata alır ve kalan bütçe varken yeniden denemek boşa gitmez.
+export async function sohbetTamamla(
+  model: string,
+  messages: SohbetMesaji[],
+  sonTarih = Date.now() + ISTEK_BUTCESI_MS,
+): Promise<string> {
   const efor: string = AI_AYARLARI.reasoningEffort;
+  const kalanButce = () => sonTarih - Date.now();
   let kademe = 0;
   let sonHata: unknown;
   for (let deneme = 1; deneme <= DUSUNME_SINIRLARI.length; deneme++) {
+    const kalan = kalanButce();
+    if (kalan <= 5_000) break;
     const sinir = DUSUNME_SINIRLARI[kademe];
     try {
-      return await tekIstek(model, messages, efor, sinir);
+      // Her deneme kalan bütçenin tamamını kullanabilir; tek istek zaman aşımı ayrıca sınırlıdır.
+      return await tekIstek(model, messages, efor, sinir, Math.min(ZAMAN_ASIMI_MS, kalan));
     } catch (hata) {
       sonHata = hata;
       if (!geciciHataMi(hata) || deneme === DUSUNME_SINIRLARI.length) break;
+      // Yeniden denemeden önce bekleme payı da bütçeden düşülür; yetmezse hiç denenmez.
+      if (kalanButce() <= 5_000 + 1000 * deneme) break;
       if (hata instanceof DusunceTavaniHatasi) kademe = Math.min(kademe + 1, DUSUNME_SINIRLARI.length - 1);
       console.error(`[tahta] Yapay zekâ hatası (deneme ${deneme}/${DUSUNME_SINIRLARI.length}), yeniden deneniyor:`, hata instanceof Error ? hata.message : hata);
       await new Promise((r) => setTimeout(r, 1000 * deneme));
     }
   }
-  throw sonHata;
+  throw sonHata ?? yavasHatasi();
+}
+
+// Bütçe hiç deneme yapılamadan bittiyse (ör. sağlayıcı çok yavaş) kullanıcıya ne olduğunu açıkça söyle.
+function yavasHatasi() {
+  return new AiHatasi(
+    `Yapay zekâ ${Math.round(ISTEK_BUTCESI_MS / 1000)} saniyelik süre bütçesinde yanıtı tamamlayamadı. Ünite uzun olabilir; daha küçük bir bölümü seçip yeniden deneyin.`,
+    504,
+  );
 }
 
 // Modelin LaTeX için tek ters bölü yazması ("\cdot", "\underline") JSON'u geçersiz kılar; bu kaçışları onarır.

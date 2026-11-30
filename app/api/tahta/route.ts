@@ -1,4 +1,4 @@
-import { AiHatasi, hataYaniti, jsonCikar, modelSec, sohbetTamamla, type SohbetMesaji } from "@/lib/ai-yardimci";
+import { AiHatasi, ISTEK_BUTCESI_MS, hataYaniti, jsonCikar, modelSec, sohbetTamamla, type SohbetMesaji } from "@/lib/ai-yardimci";
 import { duzYaziyaCevir, latexKacisOnar } from "@/lib/metin-temizle";
 import { dersNotu } from "@/lib/ders-rehberi";
 import { dersAdiTemizle } from "@/lib/dersler";
@@ -207,6 +207,37 @@ ${GORSEL_KURALLARI}
 ${YARATICI_TAHTA}
 YALNIZCA şu JSON'u döndür:
 {"sahneler":[{"baslik":"...","gorselPlan":"...","miniSoru":"...","miniGorev":null,"vuruslar":[{"id":"v1","soz":"...","aksiyonlar":[]}]}]}`;
+
+// ÜNİTE TAM METNİ TEK YANITTA ANLATILAMAYINCA KULLANILAN KADEMELİ ÜRETİM
+// Tek istekte 4-12 sahne istenince çıktı ~30-60 bin token'a çıkıyor ve sağlayıcı/platform süresi dolup bağlantı
+// kesiliyordu (istemci yarım JSON alıp "Sunucuya ulaşılamadı" gösteriyordu). Aşağıdaki iki aşamada her istek küçük
+// kalır: önce sahne iskeleti, sonra her sahne ayrı ayrı (sınırlı eşzamanlılıkla) üretilir.
+const SAHNE_PLANI_TALIMATI = `${OGRETMEN_KIMLIGI} Beyaz tahtada ders anlatacaksın ve şimdilik YALNIZCA sahne iskeletini kuruyorsun.
+Sana bir ünitenin metni veriliyor. Metindeki her "## " başlığı en az bir sahne olsun; içeriği kapsayacak biçimde konuyu 4-12 sahneye böl.
+Her sahne tek bir alt konuya/adıma odaklansın; ders akışı kanca → ön bilgi → kavram → kural/formül → örnek → tuzak → kontrol → özet sırasını izlesin.
+Her sahne için:
+- "baslik": 1-3 kelimelik kısa başlık
+- "ozet": bu sahnede öğretilecek fikri ve metnin hangi kısmını kapsadığını anlatan 1-2 cümle
+- "gorselPlan": tahtada ne gösterileceğini anlatan 1-2 cümle (hangi blok: illustrasyon_resim, akis_semasi, tablo, zaman_cizelgesi, geometri, matematik_grafigi, hazir_sahne, formul_ve_not)
+- "miniSoru": kısa kontrol sorusu ya da null
+YALNIZCA şu JSON'u döndür:
+{"sahneler":[{"baslik":"...","ozet":"...","gorselPlan":"...","miniSoru":null}]}`;
+
+const TEK_SAHNE_TALIMATI = `${OGRETMEN_KIMLIGI} Beyaz tahtada konuşurken eş zamanlı çizerek ders anlatıyorsun.
+Bütün dersin sahne planı ve ünite metni veriliyor; sen YALNIZCA istenen sahneyi, o sahnenin sırasına uygun biçimde üretiyorsun.
+- Sahne, plandaki "ozet"teki fikri eksiksiz öğretsin; ünite metnindeki tanım, formül ve örnekleri atlamasın.
+- Başka sahnelerin konusunu tekrarlama; dersin akışında bu sahnenin yerini koru.
+- "baslik": plandaki başlığı kullan.
+- "gorselPlan": tahta çizimini ayrıntılı tasarla (3-6 cümle): ana nesne/mekân ve konumu, vuruş vuruş belirecek parçalar, oklar ve vurgu yazıları.
+- "miniSoru": planda soru varsa kullan, yoksa null.
+${VURUS_KURALLARI}
+${CIZIM_STILI}
+${GORSEL_KURALLARI}
+${YARATICI_TAHTA}
+YALNIZCA şu JSON'u döndür:
+{"baslik":"...","gorselPlan":"...","miniSoru":null,"miniGorev":null,"vuruslar":[{"id":"v1","soz":"...","aksiyonlar":[]}]}`;
+
+type SahnePlani = { baslik: string; ozet: string; gorselPlan: string; miniSoru: string | null };
 
 const SORU_ORTAK = `Öğrencinin gönderdiği tahta görüntüsü, öğretmenin tahtadaki çizimleri (harita, grafik, diyagram) ile öğrencinin üstüne KIRMIZI kalemle yaptığı işaretlerin birleşimidir; işaretlenen yerleri doğrudan görerek değerlendir.
 Cevabını tahtada canlı çizerek ver: 2-8 vuruşluk "vuruslar" dizisi oluştur. Cevap, dersin şu anki adımından çıkılmadan aynı adım içinde temiz bir tahta yüzeyine çizilir; cevap bitince ders kaldığı yerden devam eder.
@@ -1375,6 +1406,94 @@ function sahneleriTemizle(ham: unknown): Sahne[] {
     .filter((s) => s.vuruslar.length > 0);
 }
 
+const PLAN_MAKS_SAHNE = 12;
+const SAHNE_ESZAMANLI = 3;
+
+function sahnePlaniniTemizle(ham: unknown): SahnePlani[] {
+  if (!Array.isArray(ham)) return [];
+  return ham
+    .filter((s) => s && typeof s === "object" && typeof (s as SahnePlani).baslik === "string")
+    .map((s) => {
+      const p = s as Partial<SahnePlani>;
+      return {
+        baslik: String(p.baslik ?? "").trim().slice(0, 60) || "Sahne",
+        ozet: duz(p.ozet, 600) ?? "",
+        gorselPlan: duz(p.gorselPlan, 600) ?? "",
+        miniSoru: duz(p.miniSoru, 300) ?? null,
+      };
+    })
+    .filter((p) => p.ozet || p.gorselPlan)
+    .slice(0, PLAN_MAKS_SAHNE);
+}
+
+// Üniteyi önce küçük bir sahne planına indirger, sonra her sahneyi ayrı istekte üretir. Hiçbir istek tek başına
+// bütün dersi taşımadığı için platformun süre sınırına çarpılmaz; tek sahne eksik kalırsa ders yine çalışır.
+async function uniteleriKademeliAnlat(
+  model: string,
+  params: { baslik: string; metin: string; ders?: string; seviye?: Seviye; sokratik: boolean; altKonular: string[] },
+  sonTarih: number,
+): Promise<Sahne[]> {
+  const planMetni = await sohbetTamamla(
+    model,
+    [
+      { role: "system", content: SAHNE_PLANI_TALIMATI },
+      {
+        role: "user",
+        content: `Ünite: ${params.baslik}\n\n--- ÜNİTE METNİ ---\n${params.metin}`,
+      },
+    ],
+    sonTarih,
+  );
+  const plan = sahnePlaniniTemizle(jsonCikar<{ sahneler?: unknown }>(planMetni).sahneler);
+  if (plan.length === 0) return [];
+
+  const planOzeti = plan.map((p, i) => `${i + 1}. ${p.baslik} — ${p.ozet}${p.gorselPlan ? ` (görsel: ${p.gorselPlan})` : ""}`).join("\n");
+  const sistem = TEK_SAHNE_TALIMATI + seviyeNotu(params.seviye) + dersNotu(params.ders);
+  const sahneler: Sahne[] = new Array(plan.length);
+
+  for (let i = 0; i < plan.length; i += SAHNE_ESZAMANLI) {
+    if (sonTarih - Date.now() <= 8_000) break;
+    const grup = plan.slice(i, i + SAHNE_ESZAMANLI).map((p, j) => ({ plan: p, sira: i + j }));
+    const sonuclar = await Promise.all(
+      grup.map(async ({ plan: p, sira }) => {
+        try {
+          const text = await sohbetTamamla(
+            model,
+            [
+              { role: "system", content: sistem },
+              {
+                role: "user",
+                content: [
+                  `Ünite: ${params.baslik}`,
+                  params.altKonular.length ? `Alt konular: ${params.altKonular.join(", ")}` : "",
+                  `\n--- DERSİN SAHNE PLANI ---\n${planOzeti}`,
+                  `\n--- ŞİMDİ ÜRETİLECEK SAHNE ---\n${sira + 1}. sahne: "${p.baslik}"\nÖzet: ${p.ozet}\nGörsel plan: ${p.gorselPlan}${p.miniSoru ? `\nSorulacak mini soru: ${p.miniSoru}` : ""}`,
+                  `\n--- ÜNİTE METNİ (bu sahneyle ilgili kısmı kullan) ---\n${params.metin}`,
+                ]
+                  .filter(Boolean)
+                  .join("\n"),
+              },
+            ],
+            sonTarih,
+          );
+          const tek = jsonCikar<Record<string, unknown>>(text);
+          const [sahne] = sahneleriTemizle([tek]);
+          return sahne ?? null;
+        } catch (hata) {
+          // Tek sahne üretilemezse bütün ders düşmesin; kalan sahneler devam eder.
+          console.error(`[tahta] Sahne ${sira + 1} üretilemedi:`, hata instanceof Error ? hata.message : hata);
+          return null;
+        }
+      }),
+    );
+    sonuclar.forEach((s, j) => {
+      if (s) sahneler[i + j] = s;
+    });
+  }
+
+  return sahneler.filter(Boolean);
+}
+
 function sorulariTemizle(ham: unknown): TestSorusu[] {
   if (!Array.isArray(ham)) return [];
   return ham
@@ -1504,17 +1623,55 @@ async function tahtaIstegi(req: Request): Promise<Response> {
       const metin = (govde.metin ?? "").trim();
       if (!metin) return Response.json({ hata: "Anlatılacak metin boş." }, { status: 400 });
       const sokratik = govde.ogretmenModu === "sokratik";
-      const altKonular = govde.altKonular?.length ? `\nAlt konular: ${govde.altKonular.join(", ")}` : "";
-      const text = await sohbetTamamla(model, [
-        {
-          role: "system",
-          content: (sokratik ? SOKRATIK_ANLAT_TALIMATI : ANLAT_TALIMATI) + seviyeNotu(govde.seviye) + dersNotu(govde.ders),
-        },
-        { role: "user", content: `Ünite: ${govde.baslik ?? "Konu"}${altKonular}\n\n--- ÜNİTE METNİ (TAM) ---\n${metin}` },
-      ]);
-      const sahneler = sahneleriTemizle(jsonCikar<{ sahneler?: unknown }>(text).sahneler);
+      const altKonular = govde.altKonular ?? [];
+      const baslangic = Date.now();
+      const bitis = baslangic + ISTEK_BUTCESI_MS;
+      // Tek istekli anlatım hızlı modellerde en iyi sonucu verir; ama bütçenin tamamını harcarsa kademeli üretime
+      // hiç süre kalmaz (test: tek istek 46 dakikayı yiyip kademeli üretimi 8 saniyeyle baş başa bırakıyordu).
+      // Bu yüzden tek istek en fazla bütçenin yarısını kullanır; kademeli üretim kalanıyla çalışır.
+      const tekIstekSonTarihi = baslangic + Math.round(ISTEK_BUTCESI_MS * 0.5);
+
+      // Tek istekte tüm ders istenir; cevap bütçeye sığmazsa (uzun ünite, yavaş model) kademeli üretime geçilir.
+      let sahneler: Sahne[] = [];
+      try {
+        const text = await sohbetTamamla(
+          model,
+          [
+            {
+              role: "system",
+              content: (sokratik ? SOKRATIK_ANLAT_TALIMATI : ANLAT_TALIMATI) + seviyeNotu(govde.seviye) + dersNotu(govde.ders),
+            },
+            {
+              role: "user",
+              content: `Ünite: ${govde.baslik ?? "Konu"}${altKonular.length ? `\nAlt konular: ${altKonular.join(", ")}` : ""}\n\n--- ÜNİTE METNİ (TAM) ---\n${metin}`,
+            },
+          ],
+          tekIstekSonTarihi,
+        );
+        sahneler = sahneleriTemizle(jsonCikar<{ sahneler?: unknown }>(text).sahneler);
+      } catch (hata) {
+        // Anahtar/model/kota hatasında kademeli üretim de aynı duvara çarpar; zaman kaybetmeden hatayı ilet.
+        if (hata instanceof AiHatasi && [401, 403, 404].includes(hata.status)) throw hata;
+        console.error("[tahta] Tek istekli anlatım başarısız, kademeli üretim denenecek:", hata instanceof Error ? hata.message : hata);
+      }
+
       if (sahneler.length === 0) {
-        return Response.json({ hata: "Yapay zekâ sahne üretemedi. Lütfen tekrar deneyin." }, { status: 422 });
+        // Kademeli üretim, ilk denemeden ARTAN süreyle ve rotanın toplam bütçesiyle sınırlı çalışır; platform
+        // sınırına yaklaşırsa kalan sahneleri üretmeden döner, istemci yine de bir ders alır.
+        sahneler = await uniteleriKademeliAnlat(
+          model,
+          { baslik: govde.baslik ?? "Konu", metin, ders: govde.ders, seviye: govde.seviye, sokratik, altKonular },
+          bitis,
+        );
+      }
+
+      if (sahneler.length === 0) {
+        // Kademeli üretimde sahne planı alınamadıysa hatanın kendisi (kota, model, bağlantı) yukarıda yutulmadı.
+        // Buraya yalnızca plan çıkıp hiçbir sahne üretilemediğinde gelinir.
+        return Response.json(
+          { hata: "Yapay zekâ bu ünite için sahne üretemedi. Ünite uzun ya da çok yoğun olabilir; tekrar deneyin veya daha kısa bir bölüm seçin." },
+          { status: 422 },
+        );
       }
       return Response.json({ sahneler });
     }
