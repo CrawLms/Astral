@@ -1,4 +1,4 @@
-import { hataYaniti, jsonCikar, modelSec, sohbetTamamla, type SohbetMesaji } from "@/lib/ai-yardimci";
+import { AiHatasi, hataYaniti, jsonCikar, modelSec, sohbetTamamla, type SohbetMesaji } from "@/lib/ai-yardimci";
 import { duzYaziyaCevir, latexKacisOnar } from "@/lib/metin-temizle";
 import { dersNotu } from "@/lib/ders-rehberi";
 import { dersAdiTemizle } from "@/lib/dersler";
@@ -1440,6 +1440,17 @@ function gorselVeriAdresi(ham: string): string {
   return `data:${gorselBicimi(ham, onEk)};base64,${base64(ham)}`;
 }
 
+// Sağlayıcı görsel ekli istekleri kimi zaman "the model returned an error" ile reddediyor (görsel biçimi, boyut
+// veya modelin görsel desteği). Bu durumda öğrenci cevapsız kalmasın: aynı soru, görseller eklenmeden bir kez
+// daha sorulur. Görsel reddi dışındaki hatalarda (kota, zaman aşımı, geçersiz anahtar) yedek yol denenmez.
+const GORSEL_HATA_DESENI = /model returned an error|invalid|image|vision|multimodal|content type|too large|unsupported|payload/i;
+
+function gorselReddiMi(hata: unknown) {
+  if (!(hata instanceof AiHatasi)) return false;
+  if (hata.status === 413 || hata.status === 415 || hata.status === 422) return true;
+  return GORSEL_HATA_DESENI.test(hata.message);
+}
+
 const seviyeNotu = (s?: Seviye) => `\nÖğrenci seviyesi: ${SEVIYE_ACIKLAMA[s && s in SEVIYE_ACIKLAMA ? s : "lise"]} Dili, örnekleri ve derinliği buna göre ayarla.`;
 
 const CANLI_TUTMA_MS = 10_000;
@@ -1529,21 +1540,42 @@ async function tahtaIstegi(req: Request): Promise<Response> {
         .filter(Boolean)
         .join("\n");
 
-      const text = await sohbetTamamla(model, [
-        {
-          role: "system",
-          content: (sokratik ? SOKRATIK_SORU_TALIMATI : SORU_TALIMATI) + seviyeNotu(govde.seviye) + dersNotu(govde.ders),
-        },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: baglam },
-            ...(fotoUrl ? [{ type: "image_url" as const, image_url: { url: fotoUrl } }] : []),
-            ...(gorsel ? [{ type: "image_url" as const, image_url: { url: gorselVeriAdresi(gorselVerisi) } }] : []),
-          ],
-        },
-      ]);
-      const veri = jsonCikar<{ aciklama?: string; vuruslar?: unknown }>(text);
+      const sistemMesaji = (sokratik ? SOKRATIK_SORU_TALIMATI : SORU_TALIMATI) + seviyeNotu(govde.seviye) + dersNotu(govde.ders);
+      const gorseller = [
+        ...(fotoUrl ? [{ type: "image_url" as const, image_url: { url: fotoUrl } }] : []),
+        ...(gorsel ? [{ type: "image_url" as const, image_url: { url: gorselVeriAdresi(gorselVerisi) } }] : []),
+      ];
+      const sor = (ekler: typeof gorseller, baglamMetni: string) =>
+        sohbetTamamla(model, [
+          { role: "system", content: sistemMesaji },
+          { role: "user", content: [{ type: "text", text: baglamMetni }, ...ekler] },
+        ]);
+
+      let text: string;
+      try {
+        text = await sor(gorseller, baglam);
+      } catch (hata) {
+        // Görsel reddedildiyse cevabı kaybetme: aynı soru görseller olmadan sorulur. Modele görselin
+        // ulaşmadığı açıkça söylenir ki tahtayı gördüğünü sanıp uydurmasın.
+        if (!gorseller.length || !gorselReddiMi(hata)) throw hata;
+        console.error(
+          "[tahta] Görsel ekli soru reddedildi, görseller olmadan yeniden deneniyor:",
+          hata instanceof Error ? hata.message : hata,
+        );
+        const gorselsizBaglam = [
+          baglam,
+          "NOT: Tahta görüntüsü/fotoğraf bu istekte iletilemedi. Görmediğin bir çizim hakkında tahmin yürütme; yalnızca öğrencinin yazdığı metne ve yukarıdaki bağlama dayanarak cevap ver.",
+        ].join("\n");
+        text = await sor([], gorselsizBaglam);
+      }
+      const veri = (() => {
+        // Model JSON yerine düz cümle yazarsa cevap kaybolmasın: metnin kendisi açıklama olarak kullanılır.
+        try {
+          return jsonCikar<{ aciklama?: string; vuruslar?: unknown }>(text);
+        } catch {
+          return { aciklama: text, vuruslar: [] };
+        }
+      })();
       const aciklama = duzYaziyaCevir(String(veri.aciklama ?? "").trim()) || "Bunu birlikte inceleyelim.";
       let vuruslar = vuruslariTemizle(veri.vuruslar);
       if (vuruslar.length === 0) vuruslar = [{ id: "v1", soz: aciklama, aksiyonlar: [] }];
