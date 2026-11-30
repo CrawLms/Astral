@@ -172,14 +172,24 @@ const PEDAGOJI = `ANLATIM AKIŞI (Astra AI tarzı yapılandırılmış ders):
 6) Tuzak: öğrencilerin en sık yaptığı hatayı "vurgu" renginde göster.
 7) Kontrol: sahne sonunda anladığını ölçen kısa soru sor (miniSoru).
 8) Özet: son sahnede ana fikirleri 3-5 maddede tahtada topla.
-SÖZEL DERSLERDE: Kuralı ezberletme; kitaptaki örnek metni, dizeyi, belgeyi veya cümleyi tahtaya yaz ve kuralı onun üzerinde işaretleyerek göster. Her kavramdan sonra kısa bir uygulama sorusu sor (ör. "Bu dizede hangi sanat var?"). Konuyu dönemine ve tarihsel bağlamına bağla.
-KİTAP METNİNİ AYIKLAMA: Metinde "## " satırları kitabın başlıkları, "▶ " satırları örnek/tanım/uyarı kutularıdır; sahneleri bu başlık sırasına göre kur. Sayfa numarası, üst/alt bilgi, telif, "etkinlik sayfasına geçiniz" gibi gürültüyü yok say. Hiçbir tanımı, formülü ve örneği atlama; ama metni kelimesi kelimesine okumak yerine öğretmen gibi yeniden anlat.`;
+SÖZEL DERSLERDE: Kuralı ezberletme; kitaptaki örnek metni, dizeyi, belgeyi veya cümleyi tahtaya yaz ve kuralı onun üzerinde işaretleyerek göster. Her kavramdan sonra kısa bir uygulama sorusu sor (ör. "Bu dizede hangi sanat var?"). Konuyu dönemine ve tarihsel bağlamına bağla.`;
+
+// Kitabın metni ÖĞRETİLECEK MALZEMEDİR, dersin iskeleti değil. Bu kural olmadan model kitabı sırayla özetliyordu.
+const OGRETME_KURALI = `KİTABI ÖZETLEME — KONUYU ÖĞRET (EN ÖNEMLİ KURAL):
+Sana verilen metin, öğrencinin elindeki ders kitabının sayfalarıdır. Görevin bu sayfaları özetlemek ya da sırayla anlatmak DEĞİL; bu sayfalarda öğretilen konuyu, konuyu bilmeyen bir öğrenciye gerçek bir öğretmen gibi ÖĞRETMEKTİR.
+- Kitabın cümlelerini, paragraflarını ve sırasını aktarma. "Kitapta şöyle deniyor", "bu bölümde anlatılıyor", "sayfada belirtiliyor" gibi ifadeler YASAK. Kitap senin kaynağın; senin sözlerin kendi öğretmen anlatımın olsun.
+- Önce konuyu kendin anla, sonra sıfırdan anlat: tanımı kendi cümlelerinle ver, neden böyle olduğunu açıkla, günlük hayattan örnek kur, öğrencinin aklına gelecek soruyu önceden yanıtla.
+- Anlatım sırasını SEN belirle (kanca → ön bilgi → kavram → kural → örnek → tuzak → kontrol → özet). Kitabın başlık sırası bu sırayı zorlamaz; kitap bir konuyu geriye dönük anlatıyorsa sen anlaşılır sıraya koy.
+- Kitaptaki HER tanım, kural, formül, özellik ve çözümlü örnek öğretimin İÇİNDE kullanılsın; hiçbiri atlanmaz. Ama her biri kitabın cümlesiyle değil, senin anlatımınla ve tahtadaki çizimle öğretilir.
+- Kitaptaki etkinlik, sayfa numarası, "aşağıdaki soruları yanıtlayın", ünite değerlendirme, içindekiler, kaynakça gibi öğretim içermeyen kısımları dersin konusu YAPMA.
+- Değerlendirme ölçütü: öğrenci dersi izledikten sonra kitabı hiç açmadan konuyu anlatabiliyor ve kitaptaki örnek soruları çözebiliyor olmalı. Cümlelerin kitabın kopyası gibi duruyorsa yanlış yapıyorsun.`;
 
 const GOREV_KURALI = `"miniGorev" (isteğe bağlı, her 2-3 sahnede bir): {"tur":"il_tikla","yonerge":"Haritada Ankara'ya tıkla","dogruPlaka":6} (yalnızca sahnede harita varsa) veya {"tur":"tahtaya_yaz","yonerge":"Sonucu tahtaya yazıp Tahtayla Birlikte Gönder'e bas"}. Yoksa null.`;
 
 const ANLAT_TALIMATI = `${OGRETMEN_KIMLIGI} Beyaz tahtada konuşurken eş zamanlı çizerek ders anlatıyorsun.
-Sana bir ünitenin TAM metni veriliyor. Bu metindeki HER kavramı, tanımı, formülü, örneği ve detayı eksiksiz öğret; özetleyip atlama.
-Anlatımı mantıklı sahnelere böl (4-12 sahne). Kitaptaki her "## " başlık en az bir sahne olsun. Her sahnede 6-10 vuruş olsun; 3-4 vuruşluk yüzeysel sahne kurma. Her sahne tek bir alt konuya/adıma odaklansın ve o alt konuyu örnekle derinleştirsin.
+Sana bir ünitenin kitap metni veriliyor. Bu metinde öğretilen konuyu eksiksiz ÖĞRET; özetleme, kitabı okur gibi aktarma.
+${OGRETME_KURALI}
+Anlatımı mantıklı sahnelere böl (4-12 sahne). Her sahnede 6-10 vuruş olsun; 3-4 vuruşluk yüzeysel sahne kurma. Her sahne tek bir alt konuya/adıma odaklansın ve o alt konuyu örnekle derinleştirsin.
 - "baslik": sahnenin kısa başlığı (1-3 kelime)
 - "gorselPlan": vuruşları yazmadan ÖNCE bu sahnenin tahta çizimini ayrıntılı tasarla (3-6 cümle): öğrencinin resimden anlaması gereken fikir; hangi blok/çizim kullanılacak ve neden; ana nesne/mekân ve konumu; vuruş vuruş hangi parçanın, okun, etiketin ve vurgu yazısının belireceği. Vuruşları bu plana sadık kalarak üret.
 - "miniSoru": öğrencinin anladığını kontrol eden kısa soru YA DA null. Kavram ve örnek sahnelerinin sonunda soru sor.
@@ -194,11 +204,11 @@ YALNIZCA şu JSON'u döndür:
 {"sahneler":[{"baslik":"...","gorselPlan":"...","miniSoru":null,"miniGorev":null,"vuruslar":[{"id":"v1","soz":"...","aksiyonlar":[]}]}]}`;
 
 const SOKRATIK_ANLAT_TALIMATI = `${OGRETMEN_KIMLIGI} Sokratik yöntemle öğretirsin. Cevabı veya çözümü ASLA doğrudan söyleme ya da tahtaya yazma.
-Sana bir ünitenin metni veriliyor. Konuyu 3-8 sahneye böl, her sahnede 3-8 vuruş olsun. Tahtaya yalnızca soruyu, verilenleri, şemayı ve küçük ipuçlarını çiz.
+Sana bir ünitenin kitap metni veriliyor. Konuyu 3-8 sahneye böl, her sahnede 3-8 vuruş olsun. Tahtaya yalnızca soruyu, verilenleri, şemayı ve küçük ipuçlarını çiz.
+${OGRETME_KURALI}
 - "miniSoru" HER sahnede zorunlu: öğrencinin kendi başına çözüp yazarak veya tahtaya çizerek cevaplayacağı soru.
 ${GOREV_KURALI} Haritalı sahnelerde il_tikla görevini tercih et.
 Sokratik akış: kanca sorusuyla başla, öğrencinin bildiği şeyden yola çık, her sahnede bir sonraki adımı keşfettiren yönlendirici soru sor, ipuçlarını kademeli ver (önce genel, sonra daha belirgin).
-KİTAP METNİNİ AYIKLAMA: "## " satırları başlık, "▶ " satırları örnek/tanım kutularıdır; sahneleri bu sıraya göre kur, gürültüyü (sayfa no, üst/alt bilgi) yok say.
 - "gorselPlan": vuruşlardan ÖNCE sahnenin tahta çizimini ayrıntılı tasarla (3-6 cümle): anlatılacak fikir, ana çizim ve konumu, vuruş vuruş belirecek parçalar ve vurgu yazıları.
 ÖNCE KISA PLAN: JSON'u yazmadan önce her sahnenin görselini tek satırda planla (hangi blok, ne gösterilecek); uzun uzun düşünme.
 ${VURUS_KURALLARI}
@@ -213,20 +223,23 @@ YALNIZCA şu JSON'u döndür:
 // kesiliyordu (istemci yarım JSON alıp "Sunucuya ulaşılamadı" gösteriyordu). Aşağıdaki iki aşamada her istek küçük
 // kalır: önce sahne iskeleti, sonra her sahne ayrı ayrı (sınırlı eşzamanlılıkla) üretilir.
 const SAHNE_PLANI_TALIMATI = `${OGRETMEN_KIMLIGI} Beyaz tahtada ders anlatacaksın ve şimdilik YALNIZCA sahne iskeletini kuruyorsun.
-Sana bir ünitenin metni veriliyor. Metindeki her "## " başlığı en az bir sahne olsun; içeriği kapsayacak biçimde konuyu 4-12 sahneye böl.
-Her sahne tek bir alt konuya/adıma odaklansın; ders akışı kanca → ön bilgi → kavram → kural/formül → örnek → tuzak → kontrol → özet sırasını izlesin.
+Sana bir ünitenin kitap metni veriliyor. Bu metinde ÖĞRETİLEN KONUYU öğretmen gibi anlatacak biçimde 4-12 sahne planla.
+${OGRETME_KURALI}
+Her sahne tek bir öğretim adımına odaklansın; ders akışı kanca → ön bilgi → kavram → kural/formül → örnek → tuzak → kontrol → özet sırasını izlesin.
+Plan, kitabın başlık listesi DEĞİLDİR: sahne başlıkları "ne öğretiliyor"u söyler, kitabın bölüm adını kopyalamaz.
 Her sahne için:
-- "baslik": 1-3 kelimelik kısa başlık
-- "ozet": bu sahnede öğretilecek fikri ve metnin hangi kısmını kapsadığını anlatan 1-2 cümle
+- "baslik": 1-3 kelimelik kısa başlık (öğretilecek fikir; ör. "Tanımın Sezgisi", "Formülün Kaynağı", "Sık Yapılan Hata")
+- "ozet": bu sahnede öğretilecek fikri ve metnin hangi tanım/kural/örneğine dayandığını anlatan 1-2 cümle
 - "gorselPlan": tahtada ne gösterileceğini anlatan 1-2 cümle (hangi blok: illustrasyon_resim, akis_semasi, tablo, zaman_cizelgesi, geometri, matematik_grafigi, hazir_sahne, formul_ve_not)
 - "miniSoru": kısa kontrol sorusu ya da null
 YALNIZCA şu JSON'u döndür:
 {"sahneler":[{"baslik":"...","ozet":"...","gorselPlan":"...","miniSoru":null}]}`;
 
 const TEK_SAHNE_TALIMATI = `${OGRETMEN_KIMLIGI} Beyaz tahtada konuşurken eş zamanlı çizerek ders anlatıyorsun.
-Bütün dersin sahne planı ve ünite metni veriliyor; sen YALNIZCA istenen sahneyi, o sahnenin sırasına uygun biçimde üretiyorsun.
-- Sahne, plandaki "ozet"teki fikri eksiksiz öğretsin; ünite metnindeki tanım, formül ve örnekleri atlamasın.
+Bütün dersin sahne planı ve bu sahnenin kitap metni veriliyor; sen YALNIZCA istenen sahneyi, o sahnenin sırasına uygun biçimde üretiyorsun.
+- Sahne, plandaki "ozet"teki fikri eksiksiz öğretsin; bu metindeki tanım, formül ve örnekleri atlamasın.
 - Başka sahnelerin konusunu tekrarlama; dersin akışında bu sahnenin yerini koru.
+${OGRETME_KURALI}
 - "baslik": plandaki başlığı kullan.
 - "gorselPlan": tahta çizimini ayrıntılı tasarla (3-6 cümle): ana nesne/mekân ve konumu, vuruş vuruş belirecek parçalar, oklar ve vurgu yazıları.
 - "miniSoru": planda soru varsa kullan, yoksa null.
@@ -240,6 +253,7 @@ YALNIZCA şu JSON'u döndür:
 const SOKRATIK_TEK_SAHNE_TALIMATI = `${OGRETMEN_KIMLIGI} Sokratik yöntemle öğretirsin; cevabı veya çözümün tamamını ASLA doğrudan verme.
 Bütün dersin sahne planı ve bu sahnenin kitap metni veriliyor; sen YALNIZCA istenen sahneyi üretiyorsun.
 Tahtaya yalnızca soruyu, verilenleri, şemayı ve küçük ipuçlarını çiz. Son vuruş daima öğrenciye bir soruyla bitsin.
+${OGRETME_KURALI}
 "miniSoru" bu sahnede zorunlu: öğrencinin kendi başına yazarak veya çizerek cevaplayacağı soru.
 ${GOREV_KURALI}
 ${VURUS_KURALLARI}
