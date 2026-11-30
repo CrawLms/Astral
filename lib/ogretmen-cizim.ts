@@ -127,7 +127,36 @@ function resimYukle(src: string) {
 }
 
 const OLCEK = 2;
+// Eski çıktı ekranın tamamının 2 katı PNG'siydi: 2-4 MP'lik görsel base64 ile birkaç MB'a çıkıyor ve sağlayıcı
+// isteği kesiyordu ("Yapay zekâ isteği başarısız oldu"). Uzun kenar 1280 px JPEG (~150-300 KB) modele görseli
+// okutmak için fazlasıyla yeterli.
+const GORSEL_UZUN_KENAR = 1280;
+const GORSEL_KALITE = 0.82;
+// JPEG bile beklenmedik biçimde büyük çıkarsa (çok yoğun çizim) görüntü kademeli küçültülür. ~900 KB'lik data URL
+// yaklaşık 675 KB ikili veriye karşılık gelir; modele görseli okutmak için fazlasıyla yeterli.
+const MAKS_DATA_URL_UZUNLUK = 900_000;
 
+function jpegKodla(tuval: HTMLCanvasElement): string {
+  let kaynak = tuval;
+  let kalite = GORSEL_KALITE;
+  let cikti = tuval.toDataURL("image/jpeg", kalite);
+  while (cikti.length > MAKS_DATA_URL_UZUNLUK && kaynak.width > 320) {
+    const kucuk = document.createElement("canvas");
+    kucuk.width = Math.max(1, Math.round(kaynak.width * 0.75));
+    kucuk.height = Math.max(1, Math.round(kaynak.height * 0.75));
+    const c = kucuk.getContext("2d");
+    if (!c) break;
+    c.fillStyle = "#ffffff";
+    c.fillRect(0, 0, kucuk.width, kucuk.height);
+    c.drawImage(kaynak, 0, 0, kucuk.width, kucuk.height);
+    kaynak = kucuk;
+    kalite = Math.max(0.6, kalite - 0.06);
+    cikti = kucuk.toDataURL("image/jpeg", kalite);
+  }
+  return cikti.startsWith("data:image/jpeg") ? cikti : tuval.toDataURL("image/png");
+}
+
+// Tahtadaki öğretmen çizimleri + öğrencinin kalem işaretlerini tek bir JPEG data URL'ine çevirir.
 export async function birlesikGorselAl(api: ExcalidrawImperativeAPI, katman: SVGSVGElement | null): Promise<string | null> {
   const st = api.getAppState();
   const z = st.zoom.value;
@@ -137,11 +166,12 @@ export async function birlesikGorselAl(api: ExcalidrawImperativeAPI, katman: SVG
   const ry = -st.scrollY;
   const elemanlar = api.getSceneElements().filter((e) => !e.isDeleted);
   const ogretmenVar = Boolean(katman?.querySelector("[data-blok]"));
-  if (!elemanlar.length && !ogretmenVar) return null;
+  if ((!elemanlar.length && !ogretmenVar) || !w || !h) return null;
 
+  const olcek = Math.min(OLCEK, GORSEL_UZUN_KENAR / Math.max(w, h));
   const tuval = document.createElement("canvas");
-  tuval.width = Math.ceil(w * OLCEK);
-  tuval.height = Math.ceil(h * OLCEK);
+  tuval.width = Math.max(1, Math.round(w * olcek));
+  tuval.height = Math.max(1, Math.round(h * olcek));
   const ctx = tuval.getContext("2d");
   if (!ctx) return null;
   ctx.fillStyle = "#ffffff";
@@ -171,11 +201,13 @@ export async function birlesikGorselAl(api: ExcalidrawImperativeAPI, katman: SVG
       appState: { ...st, exportBackground: false, exportWithDarkMode: false },
       files: api.getFiles(),
       exportPadding: 0,
-      getDimensions: (ew: number, eh: number) => ({ width: ew * z * OLCEK, height: eh * z * OLCEK, scale: z * OLCEK }),
+      getDimensions: (ew: number, eh: number) => ({ width: ew * z * olcek, height: eh * z * olcek, scale: z * olcek }),
     });
-    ctx.drawImage(ust, (minX - rx) * z * OLCEK, (minY - ry) * z * OLCEK);
+    ctx.drawImage(ust, (minX - rx) * z * olcek, (minY - ry) * z * olcek);
   }
-  return tuval.toDataURL("image/png");
+  // Önce JPEG denenir (küçük boyut); tarayıcı JPEG kodlayamazsa PNG'ye düşülür. Dönen değer "data:image/jpeg;base64,"
+  // önekini taşır; sunucu MIME'ı önekten okur, tahmin etmez.
+  return jpegKodla(tuval);
 }
 
 export type IlerlemeDeposu = {

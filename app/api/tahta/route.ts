@@ -1420,7 +1420,26 @@ type Govde =
   | { mode: "test"; model?: string; ders?: string; baslik?: string; metin?: string }
   | { mode: "ozel_cizim"; model?: string; seviye?: Seviye; ders?: string; uniteBaslik?: string; tarif?: string };
 
-const base64 = (v?: string | null) => (v ?? "").replace(/^data:image\/[\w+.-]+;base64,/, "");
+const BASE64_ONEK = /^data:(image\/[\w+.-]+);base64,/;
+const base64 = (v?: string | null) => (v ?? "").replace(BASE64_ONEK, "");
+
+// Öğrenci tahtasının görüntüsü istemcide JPEG üretilir; sağlayıcıya doğru MIME ile gönderilmezse görsel
+// ya reddediliyor ya da "image/png" sanılıp bozuk okunuyor. Biçim önce bayt imzasından okunur (ön ek yanlışsa da
+// doğru sonuç verir), imza tanınmazsa data URL ön ekine güvenilir.
+function gorselBicimi(ham: string, onEk?: string): string {
+  const veri = base64(ham);
+  if (veri.startsWith("/9j/")) return "image/jpeg";
+  if (veri.startsWith("iVBOR")) return "image/png";
+  if (veri.startsWith("UklGR")) return "image/webp";
+  if (veri.startsWith("R0lGOD")) return "image/gif";
+  return onEk ?? "image/png";
+}
+
+function gorselVeriAdresi(ham: string): string {
+  const onEk = ham.match(BASE64_ONEK)?.[1];
+  return `data:${gorselBicimi(ham, onEk)};base64,${base64(ham)}`;
+}
+
 const seviyeNotu = (s?: Seviye) => `\nÖğrenci seviyesi: ${SEVIYE_ACIKLAMA[s && s in SEVIYE_ACIKLAMA ? s : "lise"]} Dili, örnekleri ve derinliği buna göre ayarla.`;
 
 const CANLI_TUTMA_MS = 10_000;
@@ -1491,7 +1510,8 @@ async function tahtaIstegi(req: Request): Promise<Response> {
 
     if (govde.mode === "soru") {
       const soru = (govde.soru ?? "").trim();
-      const gorsel = base64(govde.gorsel);
+      const gorselVerisi = govde.gorsel ?? "";
+      const gorsel = base64(gorselVerisi);
       const fotograf = govde.fotograf ?? "";
       if (!soru && !gorsel && !fotograf) {
         return Response.json({ hata: "Soru, fotoğraf veya tahta görüntüsü gerekli." }, { status: 400 });
@@ -1519,7 +1539,7 @@ async function tahtaIstegi(req: Request): Promise<Response> {
           content: [
             { type: "text", text: baglam },
             ...(fotoUrl ? [{ type: "image_url" as const, image_url: { url: fotoUrl } }] : []),
-            ...(gorsel ? [{ type: "image_url" as const, image_url: { url: `data:image/png;base64,${gorsel}` } }] : []),
+            ...(gorsel ? [{ type: "image_url" as const, image_url: { url: gorselVeriAdresi(gorselVerisi) } }] : []),
           ],
         },
       ]);
