@@ -1,10 +1,11 @@
-// Öğretmen sesi: ElevenLabs "Alice" (net, eğitmen tonu) + çok dilli model ile Türkçe.
-const SES_ID = "Xb7hH8MSUJpSbSDYk0k2";
+// Öğretmen sesi: Seçilen Türkçe ElevenLabs sesi.
+import { OGRETMEN_SESLERI, VARSAYILAN_SES } from "@/lib/ogretmen-sesleri";
 
 export async function POST(istek: Request) {
   const anahtar = (process.env.ELEVENLABS_API_KEY ?? "").trim();
   if (!anahtar) console.error("ELEVENLABS_API_KEY tanımlı değil");
-  const { metin } = (await istek.json().catch(() => ({}))) as { metin?: string };
+  const { metin, sesId } = (await istek.json().catch(() => ({}))) as { metin?: string; sesId?: string };
+  const SES_ID = OGRETMEN_SESLERI.find((s) => s.id === sesId)?.id ?? VARSAYILAN_SES;
   if (!anahtar || !metin?.trim()) return new Response("ses yok", { status: 400 });
   const yanit = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${SES_ID}?output_format=mp3_44100_64`, {
     method: "POST",

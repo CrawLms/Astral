@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { alanY, ilerlemeDeposuOlustur, renkCoz, sahneyeOdaklan, yerlesim } from "@/lib/ogretmen-cizim";
+import { TARAYICI_SESI } from "@/lib/ogretmen-sesleri";
 import { vurusKatmani, type CevapSonrasi, type MiniGorev, type Sahne, type Vurus } from "@/lib/types";
 
 export type CanliKatman = {
@@ -14,6 +15,7 @@ export type CanliKatman = {
 type Secenekler = {
   apiRef: RefObject<ExcalidrawImperativeAPI | null>;
   sesAcik: boolean;
+  ogretmenSesi: string;
   hiz: number;
   onSahne: (sahne: Sahne, sira: number) => void;
   onVurus: (sahne: Sahne, vurus: Vurus, sira: number) => void;
@@ -35,7 +37,7 @@ function latexOnYukle(vurus: Vurus | undefined) {
   }
 }
 
-export function useOynatici({ apiRef, sesAcik, hiz, onSahne, onVurus }: Secenekler) {
+export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVurus }: Secenekler) {
   const [sahneler, setSahneler] = useState<Sahne[]>([]);
   const [aktif, setAktif] = useState(-1);
   const [aktifVurus, setAktifVurus] = useState(0);
@@ -55,6 +57,7 @@ export function useOynatici({ apiRef, sesAcik, hiz, onSahne, onVurus }: Secenekl
   const sahneBittiRef = useRef(false);
   const sesAcikRef = useRef(sesAcik);
   const hizRef = useRef(hiz);
+  const sesIdRef = useRef(ogretmenSesi);
   const onSahneRef = useRef(onSahne);
   const onVurusRef = useRef(onVurus);
   const sesRef = useRef<HTMLAudioElement | null>(null);
@@ -64,6 +67,9 @@ export function useOynatici({ apiRef, sesAcik, hiz, onSahne, onVurus }: Secenekl
     onSahneRef.current = onSahne;
     onVurusRef.current = onVurus;
   }, [onSahne, onVurus]);
+  useEffect(() => {
+    sesIdRef.current = ogretmenSesi;
+  }, [ogretmenSesi]);
   useEffect(() => {
     hizRef.current = hiz;
   }, [hiz]);
@@ -108,7 +114,8 @@ export function useOynatici({ apiRef, sesAcik, hiz, onSahne, onVurus }: Secenekl
       window.speechSynthesis.speak(soz);
       };
       // Önce ElevenLabs sesi; olmazsa tarayıcı sesine düş.
-      fetch("/api/ses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ metin }) })
+      if (sesIdRef.current === TARAYICI_SESI) return tarayiciSesi();
+      fetch("/api/ses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ metin, sesId: sesIdRef.current }) })
         .then(async (r) => {
           if (r.ok) return r.blob();
           console.warn("ElevenLabs sesi alınamadı", r.status, await r.text().catch(() => ""));

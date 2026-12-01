@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { OGRETMEN_SESLERI, TARAYICI_SESI } from "@/lib/ogretmen-sesleri";
 import { SEVIYELER, type OgretmenModu, type Seviye } from "@/lib/types";
 import {
   Eraser,
@@ -26,6 +27,8 @@ type Props = {
   oynatiliyor: boolean;
   sesAcik: boolean;
   hiz: number;
+  ogretmenSesi: string;
+  onOgretmenSesi: (id: string) => void;
   ogretmenModu: OgretmenModu;
   vurusSayisi: number;
   aktifVurus: number;
@@ -225,6 +228,18 @@ export function UstCubuk(p: Props) {
                 })}
               </div>
             </div>
+
+            <label className="block">
+              <AyarBasligi>Öğretmen sesi</AyarBasligi>
+              <select value={p.ogretmenSesi} onChange={(e) => p.onOgretmenSesi(e.target.value)} className={secimSinifi}>
+                {OGRETMEN_SESLERI.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.ad} — {s.aciklama}
+                  </option>
+                ))}
+                <option value={TARAYICI_SESI}>Tarayıcı sesi (ücretsiz)</option>
+              </select>
+            </label>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block">

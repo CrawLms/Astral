@@ -14,6 +14,7 @@ export const ANAHTARLAR = {
   model: "model",
   ses: "ses",
   hiz: "hiz",
+  ogretmenSesi: "ogretmen-sesi",
   mod: "ogretmen-modu",
   seviye: "seviye",
   ders: "ders",

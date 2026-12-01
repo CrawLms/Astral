@@ -8,6 +8,7 @@ import { UstCubuk } from "./ust-cubuk";
 import { AltPanel } from "./alt-panel";
 import { KalemKatmani } from "./kalem-katmani";
 import { MiniTest } from "./mini-test";
+import { VARSAYILAN_SES } from "@/lib/ogretmen-sesleri";
 import { useOynatici } from "@/hooks/use-oynatici";
 import { ANAHTARLAR, oku, sil, yaz } from "@/lib/depolama";
 import type { HazirGorsel } from "@/lib/gorsel-donustur";
@@ -69,6 +70,7 @@ export default function DersUygulamasi() {
   const [secilenDers, setSecilenDers] = useState("");
   const [sesAcik, setSesAcik] = useState(true);
   const [hiz, setHiz] = useState(1);
+  const [ogretmenSesi, setOgretmenSesi] = useState(VARSAYILAN_SES);
   const [ogretmenModu, setOgretmenModu] = useState<OgretmenModu>("anlatim");
   const [tema, setTema] = useState<Tema>(() => (document.documentElement.dataset.tema === "dark" ? "dark" : "light"));
 
@@ -86,7 +88,7 @@ export default function DersUygulamasi() {
     setGorevSonuc(null);
   }, []);
 
-  const oynatici = useOynatici({ apiRef, sesAcik, hiz, onSahne: sahneDegisti, onVurus: vurusYoksay });
+  const oynatici = useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne: sahneDegisti, onVurus: vurusYoksay });
   const aktifSahne = oynatici.aktif >= 0 ? oynatici.sahneler[oynatici.aktif] : null;
   const yukleRef = useRef(oynatici.yukle);
   useEffect(() => {
@@ -108,7 +110,7 @@ export default function DersUygulamasi() {
       oku<Tema | null>(ANAHTARLAR.tema, null).then((t) => {
         if (!iptal && t) setTema(t);
       });
-      const [u, a, s, k, ses, h, mod, ders] = await Promise.all([
+      const [u, a, s, k, ses, h, mod, ders, os] = await Promise.all([
         oku<Unite[]>(ANAHTARLAR.uniteler, []),
         oku<string | null>(ANAHTARLAR.aktifUnite, null),
         oku<SayfaMetni[]>(ANAHTARLAR.sayfalar, []),
@@ -117,6 +119,7 @@ export default function DersUygulamasi() {
         oku<number>(ANAHTARLAR.hiz, 1),
         oku<OgretmenModu>(ANAHTARLAR.mod, "anlatim"),
         oku<KayitliDers | null>(ANAHTARLAR.ders, null),
+        oku<string>(ANAHTARLAR.ogretmenSesi, VARSAYILAN_SES),
       ]);
       if (iptal) return;
       setUniteler(u);
@@ -125,6 +128,7 @@ export default function DersUygulamasi() {
       setKitapAdi(k);
       setSesAcik(ses);
       setHiz(h);
+      setOgretmenSesi(os);
       setOgretmenModu(mod);
       if (ders?.sahneler?.length && ders.sahneler.every(sahneGecerliMi)) {
         setKonu(ders.konu);
@@ -148,6 +152,9 @@ export default function DersUygulamasi() {
   useEffect(() => {
     if (hazir) yaz(ANAHTARLAR.ses, sesAcik);
   }, [hazir, sesAcik]);
+  useEffect(() => {
+    if (hazir) yaz(ANAHTARLAR.ogretmenSesi, ogretmenSesi);
+  }, [hazir, ogretmenSesi]);
   useEffect(() => {
     if (hazir) yaz(ANAHTARLAR.hiz, hiz);
   }, [hazir, hiz]);
@@ -461,6 +468,8 @@ export default function DersUygulamasi() {
           oynatiliyor={oynatici.oynatiliyor}
           sesAcik={sesAcik}
           hiz={hiz}
+          ogretmenSesi={ogretmenSesi}
+          onOgretmenSesi={setOgretmenSesi}
           ogretmenModu={ogretmenModu}
           onHiz={setHiz}
           seviye={seviye}
