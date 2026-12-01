@@ -1,5 +1,3 @@
-export const runtime = "nodejs";
-
 // Öğretmen sesi: ElevenLabs "Alice" (net, eğitmen tonu) + çok dilli model ile Türkçe.
 const SES_ID = "Xb7hH8MSUJpSbSDYk0k2";
 
