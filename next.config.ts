@@ -1,10 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // .env dosyaları Vercel çalışma zamanında okunmayabilir; build sırasında koda gömülür (repo private).
-  env: {
-    OPENAI_COMPAT_API_KEY: process.env.OPENAI_COMPAT_API_KEY ?? "",
-  },
   async headers() {
     return [
       {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { OGRETMEN_SESLERI, TARAYICI_SESI } from "@/lib/ogretmen-sesleri";
+import { OGRETMEN_SESLERI } from "@/lib/ogretmen-sesleri";
 import { SEVIYELER, type OgretmenModu, type Seviye } from "@/lib/types";
 import {
   Eraser,
@@ -234,10 +234,9 @@ export function UstCubuk(p: Props) {
               <select value={p.ogretmenSesi} onChange={(e) => p.onOgretmenSesi(e.target.value)} className={secimSinifi}>
                 {OGRETMEN_SESLERI.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.ad} — {s.aciklama}
+                    {s.ad}
                   </option>
                 ))}
-                <option value={TARAYICI_SESI}>Tarayıcı sesi (ücretsiz)</option>
               </select>
             </label>
 

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { alanY, ilerlemeDeposuOlustur, renkCoz, sahneyeOdaklan, yerlesim } from "@/lib/ogretmen-cizim";
-import { TARAYICI_SESI } from "@/lib/ogretmen-sesleri";
 import { vurusKatmani, type CevapSonrasi, type MiniGorev, type Sahne, type Vurus } from "@/lib/types";
 
 export type CanliKatman = {
@@ -91,62 +90,87 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
   const seslendir = useCallback((metin: string, token: number, onIlerleme: (oran: number) => void) => {
     return new Promise<void>((resolve) => {
       let bitti = false;
+      let sesiTemizle: (() => void) | undefined;
+      const istek = new AbortController();
+      const istekZamanlayicisi = window.setTimeout(() => istek.abort(), 62000);
+      let oynatmaZamanlayicisi: number | undefined;
       const tamam = () => {
         if (bitti) return;
         bitti = true;
-        window.clearTimeout(guvenlik);
+        window.clearTimeout(istekZamanlayicisi);
+        window.clearTimeout(oynatmaZamanlayicisi);
+        istek.abort();
+        sesiTemizle?.();
         resolve();
       };
       const sure = tahminiSure(metin, hizRef.current);
-      const guvenlik = window.setTimeout(tamam, sure * 2.5 + 5000);
+      const oynatmaZamaniniBaslat = () => {
+        window.clearTimeout(oynatmaZamanlayicisi);
+        oynatmaZamanlayicisi = window.setTimeout(tamam, sure * 2.5 + 5000);
+      };
       if (!metin.trim() || token !== playbackTokenRef.current) return tamam();
       const tarayiciSesi = () => {
-      const soz = new SpeechSynthesisUtterance(metin);
-      soz.lang = "tr-TR";
-      const ses = turkceSes();
-      if (ses) soz.voice = ses;
-      soz.rate = hizRef.current;
-      soz.onboundary = (e) => {
-        if (token === playbackTokenRef.current) onIlerleme((e.charIndex + (e.charLength || 0)) / metin.length);
+        if (bitti || token !== playbackTokenRef.current || !sesAcikRef.current || !("speechSynthesis" in window)) return tamam();
+        window.clearTimeout(istekZamanlayicisi);
+        oynatmaZamaniniBaslat();
+        const soz = new SpeechSynthesisUtterance(metin);
+        soz.lang = "tr-TR";
+        const ses = turkceSes();
+        if (ses) soz.voice = ses;
+        soz.rate = hizRef.current;
+        soz.onboundary = (e) => {
+          if (token === playbackTokenRef.current) onIlerleme((e.charIndex + (e.charLength || 0)) / metin.length);
+        };
+        soz.onend = tamam;
+        soz.onerror = tamam;
+        window.speechSynthesis.speak(soz);
       };
-      soz.onend = tamam;
-      soz.onerror = tamam;
-      window.speechSynthesis.speak(soz);
-      };
-      // Önce ElevenLabs sesi; olmazsa tarayıcı sesine düş.
-      if (sesIdRef.current === TARAYICI_SESI) return tarayiciSesi();
-      fetch("/api/ses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ metin, sesId: sesIdRef.current }) })
+      fetch("/api/ses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ metin, sesId: sesIdRef.current }),
+        signal: istek.signal,
+      })
         .then(async (r) => {
           if (r.ok) return r.blob();
-          console.warn("ElevenLabs sesi alınamadı", r.status, await r.text().catch(() => ""));
-          return Promise.reject();
+          throw new Error(`Pocket TTS yanıtı: ${r.status}`);
         })
         .then((blob) => {
-          if (bitti || token !== playbackTokenRef.current) return tamam();
-          const ses = new Audio(URL.createObjectURL(blob));
+          if (bitti || token !== playbackTokenRef.current || !sesAcikRef.current) return tamam();
+          window.clearTimeout(istekZamanlayicisi);
+          oynatmaZamaniniBaslat();
+          const adres = URL.createObjectURL(blob);
+          const ses = new Audio(adres);
           sesRef.current = ses;
           ses.playbackRate = hizRef.current;
           ses.ontimeupdate = () => {
             if (token === playbackTokenRef.current && ses.duration) onIlerleme(ses.currentTime / ses.duration);
           };
-          ses.onended = tamam;
-          ses.onerror = () => {
-            if (!bitti) tarayiciSesi();
+          sesiTemizle = () => {
+            ses.pause();
+            URL.revokeObjectURL(adres);
+            if (sesRef.current === ses) sesRef.current = null;
           };
-          ses.play().catch((e) => {
-            console.warn("ElevenLabs sesi oynatılamadı", e);
-            if (!bitti) tarayiciSesi();
-          });
+          ses.onended = tamam;
+          const oynatmaHatasi = () => {
+            if (!sesiTemizle) return;
+            sesiTemizle();
+            sesiTemizle = undefined;
+            tarayiciSesi();
+          };
+          ses.onerror = oynatmaHatasi;
+          void ses.play().catch(oynatmaHatasi);
         })
-        .catch(() => {
-          if (!bitti) tarayiciSesi();
+        .catch((hata) => {
+          if (!istek.signal.aborted) console.warn("Pocket TTS sesi alınamadı", hata);
+          tarayiciSesi();
         });
     });
   }, []);
 
   const konus = useCallback(
     async (metin: string, token: number) => {
-      if (!sesAcikRef.current || !("speechSynthesis" in window)) return;
+      if (!sesAcikRef.current) return;
       setKonusuyor(true);
       await seslendir(metin, token, () => {});
       if (token === playbackTokenRef.current) setKonusuyor(false);
@@ -156,7 +180,7 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
 
   const vurusuOynat = useCallback(
     async (vurus: Vurus, token: number) => {
-      const sesli = sesAcikRef.current && "speechSynthesis" in window && Boolean(vurus.soz.trim());
+      const sesli = sesAcikRef.current && Boolean(vurus.soz.trim());
       const sure = tahminiSure(vurus.soz, hizRef.current);
       const baslangic = performance.now();
       let sinir = 0;

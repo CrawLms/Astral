@@ -8,7 +8,7 @@ import { UstCubuk } from "./ust-cubuk";
 import { AltPanel } from "./alt-panel";
 import { KalemKatmani } from "./kalem-katmani";
 import { MiniTest } from "./mini-test";
-import { VARSAYILAN_SES } from "@/lib/ogretmen-sesleri";
+import { ogretmenSesiSec, VARSAYILAN_SES } from "@/lib/ogretmen-sesleri";
 import { useOynatici } from "@/hooks/use-oynatici";
 import { ANAHTARLAR, oku, sil, yaz } from "@/lib/depolama";
 import type { HazirGorsel } from "@/lib/gorsel-donustur";
@@ -70,7 +70,7 @@ export default function DersUygulamasi() {
   const [secilenDers, setSecilenDers] = useState("");
   const [sesAcik, setSesAcik] = useState(true);
   const [hiz, setHiz] = useState(1);
-  const [ogretmenSesi, setOgretmenSesi] = useState(VARSAYILAN_SES);
+  const [ogretmenSesi, setOgretmenSesi] = useState<string>(VARSAYILAN_SES);
   const [ogretmenModu, setOgretmenModu] = useState<OgretmenModu>("anlatim");
   const [tema, setTema] = useState<Tema>(() => (document.documentElement.dataset.tema === "dark" ? "dark" : "light"));
 
@@ -128,7 +128,7 @@ export default function DersUygulamasi() {
       setKitapAdi(k);
       setSesAcik(ses);
       setHiz(h);
-      setOgretmenSesi(os);
+      setOgretmenSesi(ogretmenSesiSec(os));
       setOgretmenModu(mod);
       if (ders?.sahneler?.length && ders.sahneler.every(sahneGecerliMi)) {
         setKonu(ders.konu);

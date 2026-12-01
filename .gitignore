@@ -37,3 +37,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Pocket TTS
+/services/pocket-tts/.venv/
+/services/pocket-tts/model/
+__pycache__/
+.env*

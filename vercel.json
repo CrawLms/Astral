@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "astral": {
+      "root": ".",
+      "framework": "nextjs",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "pocket-tts",
+          "format": "url",
+          "env": "POCKET_TTS_INTERNAL_URL"
+        }
+      ]
+    },
+    "pocket-tts": {
+      "root": "services/pocket-tts",
+      "framework": "fastapi"
+    }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": { "service": "astral" } }
+  ]
+}

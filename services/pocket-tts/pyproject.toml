@@ -1,0 +1,21 @@
+[project]
+name = "astral-pocket-tts"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi==0.165.0",
+    "pocket-tts==3.3.0",
+    "pocket-tts-turkish==0.1.0",
+    "torch==2.9.1",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.vercel.scripts]
+build = "python fetch_model.py"
