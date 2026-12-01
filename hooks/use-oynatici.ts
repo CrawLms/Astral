@@ -21,7 +21,6 @@ type Secenekler = {
 };
 
 const KELIME_MS = 400;
-const SES_BEKLEME_MS = 1400;
 const SES_ISTEK_ZAMAN_ASIMI_MS = 62000;
 const bekle = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 const tahminiSure = (metin: string, hiz: number) => Math.max(1400, metin.trim().split(/\s+/).filter(Boolean).length * KELIME_MS) / hiz;
@@ -89,7 +88,7 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
     setKonusuyor(false);
   }, []);
 
-  const sesiHazirla = useCallback((hamMetin: string | undefined) => {
+  const sesiHazirla = useCallback((hamMetin: string | undefined, oncelikli = false) => {
     const metin = hamMetin?.trim();
     if (!metin || !sesAcikRef.current) return;
     const sesId = sesIdRef.current;
@@ -97,7 +96,7 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
     const hazir = hazirSeslerRef.current;
     const bulunan = hazir.get(anahtar);
     if (bulunan) return bulunan;
-    if (hazirlananSeslerRef.current >= 2) return;
+    if (!oncelikli && hazirlananSeslerRef.current >= 4) return;
 
     hazirlananSeslerRef.current++;
     const sonuc = fetch("/api/ses", {
@@ -113,7 +112,7 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
         return ses;
       });
     hazir.set(anahtar, sonuc);
-    if (hazir.size > 8) hazir.delete(hazir.keys().next().value!);
+    if (hazir.size > 12) hazir.delete(hazir.keys().next().value!);
     return sonuc;
   }, []);
 
@@ -121,12 +120,10 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
     return new Promise<void>((resolve) => {
       let bitti = false;
       let sesiTemizle: (() => void) | undefined;
-      let beklemeZamanlayicisi: number | undefined;
       let oynatmaZamanlayicisi: number | undefined;
       const tamam = () => {
         if (bitti) return;
         bitti = true;
-        window.clearTimeout(beklemeZamanlayicisi);
         window.clearTimeout(oynatmaZamanlayicisi);
         if (sesiBitirRef.current === tamam) sesiBitirRef.current = null;
         sesiTemizle?.();
@@ -135,14 +132,13 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
       if (!metin.trim() || token !== playbackTokenRef.current || !sesAcikRef.current) return tamam();
       sesiBitirRef.current = tamam;
       const sure = tahminiSure(metin, hizRef.current);
-      const yerelSes = turkceSes();
       const tarayiciSesi = () => {
         if (bitti || token !== playbackTokenRef.current || !sesAcikRef.current || !("speechSynthesis" in window)) return tamam();
         window.clearTimeout(oynatmaZamanlayicisi);
         oynatmaZamanlayicisi = window.setTimeout(tamam, sure * 2.5 + 5000);
         const soz = new SpeechSynthesisUtterance(metin);
         soz.lang = "tr-TR";
-        const ses = yerelSes ?? turkceSes();
+        const ses = turkceSes();
         if (ses) soz.voice = ses;
         soz.rate = hizRef.current;
         let okunan = 0;
@@ -161,18 +157,10 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
         };
         window.speechSynthesis.speak(soz);
       };
-      const hazirlanan = sesiHazirla(metin);
+      const hazirlanan = sesiHazirla(metin, true);
       if (!hazirlanan) return tarayiciSesi();
-      let tarayiciyaGecti = false;
-      if (yerelSes) {
-        beklemeZamanlayicisi = window.setTimeout(() => {
-          tarayiciyaGecti = true;
-          tarayiciSesi();
-        }, SES_BEKLEME_MS);
-      }
       void hazirlanan.then((blob) => {
-        if (bitti || tarayiciyaGecti) return;
-        window.clearTimeout(beklemeZamanlayicisi);
+        if (bitti) return;
         if (!blob) return tarayiciSesi();
 
         const adres = URL.createObjectURL(blob);
@@ -190,7 +178,6 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
           sesiTemizle = undefined;
           tarayiciSesi();
         };
-        oynatmaZamanlayicisi = window.setTimeout(oynatmaHatasi, SES_BEKLEME_MS);
         ses.onplaying = () => {
           window.clearTimeout(oynatmaZamanlayicisi);
           const sureMs = Number.isFinite(ses.duration) ? ses.duration * 1000 / ses.playbackRate : sure;
@@ -299,12 +286,13 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
         onVurusRef.current(sahne, vurus, sahne.ek ? -1 : sira);
         latexOnYukle(sahne.vuruslar[i + 1]);
         const sonrakiMetin = sahne.vuruslar[i + 1]?.soz ?? (
-          sahne.miniGorev ? `Mini görev: ${sahne.miniGorev.yonerge}` :
-          sahne.miniSoru ? `Şimdi sana bir soru: ${sahne.miniSoru}` :
+          sahne.miniGorev ? `Mini gÃ¶rev: ${sahne.miniGorev.yonerge}` :
+          sahne.miniSoru ? `Åimdi sana bir soru: ${sahne.miniSoru}` :
           sahnelerRef.current[sira + 1]?.vuruslar[0]?.soz
         );
         const oynatma = vurusuOynat(vurus, token, () => vurgula(sahne, sira, vurus));
         void sesiHazirla(sonrakiMetin);
+        void sesiHazirla(sahne.vuruslar[i + 2]?.soz);
         await oynatma;
       }
       if (token !== playbackTokenRef.current) return;
@@ -333,13 +321,13 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
       }
       if (sahne.miniGorev) {
         setGorev(sahne.miniGorev);
-        await konus(`Mini görev: ${sahne.miniGorev.yonerge}`, token);
+        await konus(`Mini gÃ¶rev: ${sahne.miniGorev.yonerge}`, token);
         if (token !== playbackTokenRef.current) return;
         setOynatiliyor(false);
         return;
       }
       if (sahne.miniSoru) {
-        await konus(`Şimdi sana bir soru: ${sahne.miniSoru}`, token);
+        await konus(`Åimdi sana bir soru: ${sahne.miniSoru}`, token);
         if (token !== playbackTokenRef.current) return;
         setOynatiliyor(false);
         setSoruBekliyor(true);
@@ -454,8 +442,8 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
     [ekSahneOynat, sahneyiOynat],
   );
 
-  // Arka planda gelen çizim güncellemelerini uygular. Oynatılmakta olan sahne yarıda değişmesin diye ilk vuruşu
-  // geçildiyse atlanır; çağıran taraf sahne değişiminde yeniden dener.
+  // Arka planda gelen Ã§izim gÃ¼ncellemelerini uygular. OynatÄ±lmakta olan sahne yarÄ±da deÄŸiÅŸmesin diye ilk vuruÅŸu
+  // geÃ§ildiyse atlanÄ±r; Ã§aÄŸÄ±ran taraf sahne deÄŸiÅŸiminde yeniden dener.
   const sahneleriGuncelle = useCallback((guncelle: (sahne: Sahne, sira: number) => Sahne): Sahne[] | null => {
     let degisti = false;
     const yeni = sahnelerRef.current.map((s, i) => {
