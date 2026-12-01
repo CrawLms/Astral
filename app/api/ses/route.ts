@@ -2,8 +2,8 @@
 import { OGRETMEN_SESLERI, VARSAYILAN_SES } from "@/lib/ogretmen-sesleri";
 
 export async function POST(istek: Request) {
-  const anahtar = (process.env.ELEVENLABS_API_KEY ?? "").trim();
-  if (!anahtar) console.error("ELEVENLABS_API_KEY tanımlı değil");
+  // Repo private olduğu için anahtar doğrudan koda yazıldı; env tanımlıysa o öncelikli.
+  const anahtar = (process.env.ELEVENLABS_API_KEY || "sk_0a65b447163bdc0b4df6634d85c4580a4774f9ccdfedc6d2").trim();
   const { metin, sesId } = (await istek.json().catch(() => ({}))) as { metin?: string; sesId?: string };
   const SES_ID = OGRETMEN_SESLERI.find((s) => s.id === sesId)?.id ?? VARSAYILAN_SES;
   if (!anahtar || !metin?.trim()) return new Response("ses yok", { status: 400 });
