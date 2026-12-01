@@ -69,7 +69,7 @@ const SEVIYE_ACIKLAMA: Record<Seviye, string> = {
 
 const ILLUSTRASYON_RESIM_KURALLARI = `   İLLÜSTRASYON RESMİ NASIL İSTENİR (sen SVG çizmezsin; resmi ücretsiz bir Resim AI üretir ve tahtada kalemle çiziliyormuş gibi canlandırılır):
    - İlk vuruşta "resimTarifi" ZORUNLU: 8-30 kelimelik KISA İNGİLİZCE tek cümle. Yalnızca görünen nesneleri, kesiti/olay anını ve kompozisyonu anlat (ör. "cross-section of a volcano with magma chamber, central vent, crater and ash cloud, side view"). Tarife yazı, harf, sayı, etiket, renk paleti, çizim stili veya "whiteboard" kelimesi KOYMA; stil sunucuda eklenir.
-   - "etiketler": resmin parçalarını adlandıran Türkçe kısa etiketler (en fazla ~3 kelime, düz metin). xYuzde/yYuzde etiketin resim üzerindeki konumu (5-95; sol üst 0,0), hedefXYuzde/hedefYYuzde okun göstereceği parçanın tahmini konumu. Etiketleri parçanın yanındaki boş kenarlara koy; iki etiketi aynı yere koyma.
+   - "etiketler": tarifte gerçekten çizilmesi istenen parçaları adlandıran Türkçe kısa etiketler (en fazla 3 kelime, düz metin). Her etiket için yalnızca "metin" alanını yaz. Okların hedefi üretilen resim incelendikten sonra belirlenir.
    - Aynı "gorsel" kimliğiyle sonraki vuruşlarda resimTarifi YAZMA; yalnızca o vuruşta anlatılan parçanın 1-3 yeni etiketini gönder. Resim bir kez üretilir, etiketler anlatımla birlikte eklenir.
    - Bir sahnede en fazla 1 illustrasyon_resim bloğu olsun. Peygamberleri, sahabeleri ve kutsal kişileri tarif etme.`;
 
@@ -113,8 +113,8 @@ BLOKLAR:
    - ikon_izgarasi: {"tip":"hazir_sahne","gorsel":"hs1","sablon":"ikon_izgarasi","baslik":"Adımlar","sutunSayisi":3,"ogeler":[{"ikon":"gunes","baslik":"Buharlaşma","altMetin":"Isı"},{"ikon":"bulut","baslik":"Yoğuşma"}]}
      İzinli ikon adları: gunes, bulut, yagmur, dunya, dag, agac, yaprak, kalp, akciger, noron, dna, mikroskop, pil, ampul, direnc, anahtar, miknatis, disli, merdiven, kopru, kalkan, kitap, kalem, parsomen, saat, ev, bayrak, insan, terazi, beher, atom, damla, simsek, yildiz, termometre, pusula.
 8) illustrasyon_resim (SAHNEYE ÖZEL RESİM — olay yeri, savaş meydanı, deney ortamı, canlı/organ kesiti, doğa olayı, manzara, makine, karakterler):
-   İlk vuruş: {"tip":"illustrasyon_resim","gorsel":"il1","resimTarifi":"cross-section of a green leaf with veins, stomata and sunlight rays falling on it","etiketler":[{"metin":"Yaprak damarı","xYuzde":14,"yYuzde":28,"hedefXYuzde":40,"hedefYYuzde":45}]}
-   Sonraki vuruşlar: {"tip":"illustrasyon_resim","gorsel":"il1","etiketler":[{"metin":"Stoma","xYuzde":86,"yYuzde":78,"hedefXYuzde":62,"hedefYYuzde":70}]}
+   İlk vuruş: {"tip":"illustrasyon_resim","gorsel":"il1","resimTarifi":"cross-section of a green leaf with veins, stomata and sunlight rays falling on it","etiketler":[{"metin":"Yaprak damarı"}]}
+   Sonraki vuruşlar: {"tip":"illustrasyon_resim","gorsel":"il1","etiketler":[{"metin":"Stoma"}]}
 ${ILLUSTRASYON_RESIM_KURALLARI}
 8b) geometri_ve_diyagram (ÇOK NADİR basit yedek; mümkünse kullanma): {"tip":"geometri_ve_diyagram","gorsel":"d1","svg":"<svg viewBox='0 0 800 460'>...</svg>"}
 ${SVG_YEDEK_KURALLARI}
@@ -136,14 +136,14 @@ const YARATICI_TAHTA = `YARATICI TAHTA ANLATIMI (HER DERSTE ZORUNLU):
   • Somut bir nesne, mekân, olay veya canlı anlatan sahnelerde illustrasyon_resim kullan; sözel derslerde de (tarihî olayın mekânı, şiirin imgesi, hikâyenin karakterleri).
   • Bir resimTarifi'ni başka sahnede tekrar etme; her resmin nesneleri ve kompozisyonu farklı olsun.
 - Soyutu somutlaştır: karşıtlık için terazi, hiyerarşi için piramit, ortak/farklı özellikler için venn, dönemler için zaman_cizelgesi, kıyas için tablo; ama konu somut bir şeyse önce onu illustrasyon_resim ile göster.
-- İllüstrasyon örneği (fotosentez; aynı "il1" kimliği): v2 → {"tip":"illustrasyon_resim","gorsel":"il1","resimTarifi":"a green plant leaf in sunlight with roots in soil, sun in the upper left corner","etiketler":[{"metin":"Yaprak","xYuzde":80,"yYuzde":20,"hedefXYuzde":60,"hedefYYuzde":40}]}; v3 → {"tip":"illustrasyon_resim","gorsel":"il1","etiketler":[{"metin":"Işık enerjisi","xYuzde":30,"yYuzde":12,"hedefXYuzde":22,"hedefYYuzde":22}]}`;
+- İllüstrasyon örneği (fotosentez; aynı "il1" kimliği): v2 → {"tip":"illustrasyon_resim","gorsel":"il1","resimTarifi":"a green plant leaf in sunlight with roots in soil, sun in the upper left corner","etiketler":[{"metin":"Yaprak"}]}; v3 → {"tip":"illustrasyon_resim","gorsel":"il1","etiketler":[{"metin":"Güneş"}]}`;
 
 const OGRETMEN_KIMLIGI = `KİMLİĞİN: Konusuna hâkim, sabırlı, sıcak ve güven veren deneyimli bir Türk öğretmensin. Karşında tek bir öğrenci var; ona doğrudan "sen" diye hitap ederek gerçek bir sınıf öğretmeni gibi ders anlatırsın. Bir yapay zekâ, asistan veya sunucu gibi değil, öğretmen gibi konuşursun.`;
 
 const VURUS_KURALLARI = `Her sahne kısa MİKRO-VURUŞLARA ("vuruslar") bölünür. Öğretmen her vuruşun "soz" cümlesini söylerken AYNI ANDA o vuruşun "aksiyonlar"ı tahtada belirir.
 - "id": "v1", "v2"...
 - "soz": öğretmenin o an öğrenciye söylediği 1-2 kısa cümle (toplam en fazla ~30 kelime), doğal konuşma dilinde Türkçe. Söz KONUYU öğretir: kavramı, nedenini, ilişkiyi, sonucu açıklar ve o an tahtada beliren şeyin ne anlama geldiğini anlatır.
-- "aksiyonlar": yalnızca o söze karşılık gelen 0-2 küçük görsel işlem (bir il, bir ok, bir eğri, bir formül satırı...). Bir sahnenin tüm çizimini tek vuruşa yığma.
+- "aksiyonlar": o söze karşılık gelen 1-2 küçük görsel işlem. İşlemleri sözdeki kavram sırasıyla yaz. Çizilecek bir nesne veya formül yoksa söylenen ana fikri kısa bir tahta notuyla eşleştir. Yalnızca başlığı tanıtan ilk vuruş aksiyonsuz olabilir.
 - ÇİZİM SESİN ÖNÜNE GEÇMEZ: bir nesne ancak ilgili söz söylenirken belirir. Söylenmeyen şeyi çizme, çizilmeyen şeye "burada gördüğün gibi" deme.
 ÖĞRETMEN GİBİ KONUŞ (ZORUNLU):
 - Kendi eylemini anlatma. "çiziyorum, yazıyorum, boyuyorum, ekliyorum, işaretliyorum, gösteriyorum, koyuyorum, çizeceğim, şimdi şunu yapacağım" gibi ifadeler YASAK. Çizim zaten ekranda kendiliğinden beliriyor; sen yalnızca anlamını öğret.
@@ -328,7 +328,7 @@ YAZI: etiketler ve notlar düz metindir; LaTeX, $ veya ^{ } yazma, Unicode kulla
 ${ILLUSTRASYON_RESIM_KURALLARI}
 "vuruslar" dizisinde EN AZ 4, EN FAZLA 7 vuruş olmalı.
 YALNIZCA şu yapıda JSON döndür (… yerine gerçek içerik):
-{"aciklama":"…","vuruslar":[{"id":"v1","soz":"…","aksiyonlar":[]},{"id":"v2","soz":"…","aksiyonlar":[{"tip":"illustrasyon_resim","gorsel":"il1","resimTarifi":"…","etiketler":[{"metin":"…","xYuzde":15,"yYuzde":20,"hedefXYuzde":40,"hedefYYuzde":40}]}]},{"id":"v3","soz":"…","aksiyonlar":[{"tip":"illustrasyon_resim","gorsel":"il1","etiketler":[{"metin":"…","xYuzde":85,"yYuzde":70,"hedefXYuzde":60,"hedefYYuzde":60}]}]},{"id":"v4","soz":"…","aksiyonlar":[{"tip":"formul_ve_not","gorsel":"f1","not":"…","renk":"vurgu"}]}]}`;
+{"aciklama":"…","vuruslar":[{"id":"v1","soz":"…","aksiyonlar":[]},{"id":"v2","soz":"…","aksiyonlar":[{"tip":"illustrasyon_resim","gorsel":"il1","resimTarifi":"…","etiketler":[{"metin":"…"}]}]},{"id":"v3","soz":"…","aksiyonlar":[{"tip":"illustrasyon_resim","gorsel":"il1","etiketler":[{"metin":"…"}]}]},{"id":"v4","soz":"…","aksiyonlar":[{"tip":"formul_ve_not","gorsel":"f1","not":"…","renk":"vurgu"}]}]}`;
 
 const MIN_OZEL_CIZIM_VURUSU = 3;
 
@@ -1155,11 +1155,6 @@ function aksiyonNormallestir(ham: Record<string, unknown>): Record<string, unkno
   return h;
 }
 
-const yuzde = (v: unknown) => {
-  const n = sayi(v);
-  return n === undefined ? undefined : Math.round(Math.max(5, Math.min(95, n)) * 10) / 10;
-};
-
 // Resim AI'ya gidecek tarif: kısa, tek satır, tırnak/köşeli parantez ve kontrol karakteri içermeyen düz metin.
 function resimTarifiTemizle(ham: unknown): string | undefined {
   const t = yazi(ham, 600)
@@ -1174,13 +1169,7 @@ function illustrasyonResimTemizle(h: Record<string, unknown>, gorsel: string): I
   const resimTarifi = resimTarifiTemizle(h.resimTarifi ?? h.tarif ?? h.prompt);
   const etiketler = dizi<ResimEtiketi>(h.etiketler, 6, (x) => {
     const metin = duz(x.metin ?? x.etiket ?? x.ad, 40);
-    const xYuzde = yuzde(x.xYuzde ?? x.x);
-    const yYuzde = yuzde(x.yYuzde ?? x.y);
-    if (!metin || xYuzde === undefined || yYuzde === undefined) return undefined;
-    const hedefXYuzde = yuzde(x.hedefXYuzde ?? x.hedefX);
-    const hedefYYuzde = yuzde(x.hedefYYuzde ?? x.hedefY);
-    const hedefVar = hedefXYuzde !== undefined && hedefYYuzde !== undefined;
-    return { metin, xYuzde, yYuzde, ...(hedefVar ? { hedefXYuzde, hedefYYuzde } : {}) };
+    return metin ? { metin } : undefined;
   });
   if (!resimTarifi && !etiketler.length) return undefined;
   return { tip: "illustrasyon_resim", gorsel, ...(resimTarifi ? { resimTarifi } : {}), ...(etiketler.length ? { etiketler } : {}) };
@@ -1350,10 +1339,6 @@ function bosTahtayiDoldur(vuruslar: Vurus[]): Vurus[] {
   if (vuruslar.length === 0) return vuruslar;
   const doluMu = (v: Vurus) => v.aksiyonlar.some((a) => a.tip !== "vurgula");
   const anaGorselVar = vuruslar.some((v) => v.aksiyonlar.some((a) => ANA_GORSEL_TIPLERI.has(a.tip)));
-  const hedefDolu = Math.ceil((vuruslar.length * 2) / 3);
-  let doluSayisi = vuruslar.filter(doluMu).length;
-  if (anaGorselVar && doluSayisi >= hedefDolu) return vuruslar;
-
   const bosIndeksler = vuruslar
     .map((v, i) => (!doluMu(v) && (i > 0 || vuruslar.length === 1) ? i : -1))
     .filter((i) => i >= 0);
@@ -1385,11 +1370,10 @@ function bosTahtayiDoldur(vuruslar: Vurus[]): Vurus[] {
   const notGorseli =
     vuruslar.flatMap((v) => v.aksiyonlar).find((a) => a.tip === "formul_ve_not")?.gorsel ?? YEDEK_NOT_GORSEL;
   return vuruslar.map((v, i) => {
-    if (kalanNot <= 0 || doluSayisi >= hedefDolu || !bosIndeksler.includes(i)) return v;
+    if (kalanNot <= 0 || !bosIndeksler.includes(i)) return v;
     const not = anahtarIfade(v.soz);
     if (!not) return v;
     kalanNot--;
-    doluSayisi++;
     return { ...v, aksiyonlar: [...v.aksiyonlar, { tip: "formul_ve_not", gorsel: notGorseli, not, renk: "normal" }] };
   });
 }

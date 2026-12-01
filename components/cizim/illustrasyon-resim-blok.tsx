@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import useSWR from "swr";
-import { Ok, Yazi, VURGU_RENKLERI, aralikta, azHareket, bosYereYerlestir, sinirla, tohum, type Parca, type Sinir } from "@/components/cizim/ortak";
+import { Ok, Yazi, VURGU_RENKLERI, aralikta, sinirla, yaziGenisligi, type Parca } from "@/components/cizim/ortak";
 import { kalemVerisiHazirla, type KalemVerisi } from "@/lib/kalem-isleme";
-import { resimAl } from "@/lib/resim-onbellek";
+import { resimAl, resimEtiketleri, resimHedefleriAl } from "@/lib/resim-onbellek";
 import type { Blok } from "@/lib/ogretmen-cizim";
-import type { IllustrasyonResimAksiyonu } from "@/lib/types";
+import type { IllustrasyonResimAksiyonu, ResimHedefi } from "@/lib/types";
 
 const RESIM_ORANI = 768 / 512;
 const MUREKKEP_SINIRI = 0.78;
-const MIN_CIZIM_SURESI_MS = 2600;
 const URL_ARALIGI_MS = 90;
 
 type Dikdortgen = { x: number; y: number; w: number; h: number };
@@ -21,12 +20,12 @@ async function resimVerisiAl(tarif: string): Promise<KalemVerisi> {
   return kalemVerisiHazirla(dataURL);
 }
 
-function resimAlani(w: number, h: number): Dikdortgen {
+function resimAlani(w: number, h: number, oran: number, etiketli: boolean): Dikdortgen {
   const pay = Math.max(10, Math.min(w, h) * 0.04);
-  const aw = w - pay * 2;
+  const aw = w - (etiketli ? Math.max(pay, w * 0.21) : pay) * 2;
   const ah = h - pay * 2;
-  const rw = Math.min(aw, ah * RESIM_ORANI);
-  const rh = rw / RESIM_ORANI;
+  const rw = Math.min(aw, ah * oran);
+  const rh = rw / oran;
   return { x: (w - rw) / 2, y: (h - rh) / 2, w: rw, h: rh };
 }
 
@@ -50,10 +49,9 @@ function useKalemAnimasyonu(veri: KalemVerisi | undefined, hedef: number, alan: 
     tuval.height = veri.h;
     const ctx = tuval.getContext("2d");
     if (!ctx) return;
-    const hemen = azHareket();
     const kalemYolu = kalemRef.current;
     const resimOgesi = resimRef.current;
-    const d = { gosterilen: -1, hucre: 0, dolgu: 0, kirli: false, sonUrl: 0, son: performance.now(), raf: 0 };
+    const d = { gosterilen: -1, hucre: 0, dolgu: 0, sonUrl: 0, raf: 0 };
 
     const hucreCiz = (bitis: number) => {
       const g = veri.hucre;
@@ -79,7 +77,6 @@ function useKalemAnimasyonu(veri: KalemVerisi | undefined, hedef: number, alan: 
       }
       d.dolgu = dolgu;
       hucreCiz(hedefHucre);
-      d.kirli = true;
     };
 
     const kalemGuncelle = (p: number) => {
@@ -99,20 +96,13 @@ function useKalemAnimasyonu(veri: KalemVerisi | undefined, hedef: number, alan: 
     };
 
     const adim = (simdi: number) => {
-      const dt = simdi - d.son;
-      d.son = simdi;
-      const h = sinirla(hedefRef.current);
-      let p = d.gosterilen < 0 ? 0 : d.gosterilen;
-      p = h < p - 1e-3 || hemen ? h : Math.min(h, p + dt / MIN_CIZIM_SURESI_MS);
-      if (p !== d.gosterilen) {
+      const p = sinirla(hedefRef.current);
+      if (p !== d.gosterilen && (p === 0 || p === 1 || simdi - d.sonUrl >= URL_ARALIGI_MS)) {
         ciz(p);
         d.gosterilen = p;
         kalemGuncelle(p);
-      }
-      if (d.kirli && (p >= h || simdi - d.sonUrl > URL_ARALIGI_MS)) {
         resimOgesi?.setAttribute("href", tuval.toDataURL("image/png"));
         d.sonUrl = simdi;
-        d.kirli = false;
       }
       d.raf = requestAnimationFrame(adim);
     };
@@ -126,39 +116,18 @@ function useKalemAnimasyonu(veri: KalemVerisi | undefined, hedef: number, alan: 
   return { resimRef, kalemRef };
 }
 
-type EtiketCizimi = {
-  anahtar: string;
-  metin: string;
-  x: number;
-  y: number;
-  ok?: { x1: number; y1: number; x2: number; y2: number };
-  renk: string;
-  p: number;
-};
-
-function etiketleriYerlestir(parcalar: Parca<IllustrasyonResimAksiyonu>[], alan: Dikdortgen, sinir: Sinir, boyut: number): EtiketCizimi[] {
-  const dolu: Sinir[] = [];
-  const sonuc: EtiketCizimi[] = [];
-  let sira = 0;
-  parcalar.forEach((parca, pi) => {
-    parca.aksiyon.etiketler?.forEach((e, ei) => {
-      const ex = alan.x + (e.xYuzde / 100) * alan.w;
-      const ey = alan.y + (e.yYuzde / 100) * alan.h;
-      const yer = bosYereYerlestir(ex, ey, e.metin, boyut, "middle", sinir, dolu);
-      dolu.push(yer.kutu);
-      let ok: EtiketCizimi["ok"];
-      if (e.hedefXYuzde !== undefined && e.hedefYYuzde !== undefined) {
-        const hx = alan.x + (e.hedefXYuzde / 100) * alan.w;
-        const hy = alan.y + (e.hedefYYuzde / 100) * alan.h;
-        const k = yer.kutu;
-        const bx = aralikta(hx, k.x0 - 4, k.x1 + 4);
-        const by = hy < k.y0 ? k.y0 - 4 : hy > k.y1 ? k.y1 + 4 : (k.y0 + k.y1) / 2;
-        if (Math.hypot(hx - bx, hy - by) > boyut * 0.8) ok = { x1: bx, y1: by, x2: hx, y2: hy };
-      }
-      sonuc.push({ anahtar: `${pi}-${ei}`, metin: e.metin, x: yer.x, y: yer.y, ok, renk: VURGU_RENKLERI[sira++ % VURGU_RENKLERI.length], p: parca.p });
-    });
+function hedefGorunuyor(veri: KalemVerisi, hedef: ResimHedefi) {
+  const x = (hedef.x / 100) * (veri.w - 1);
+  const y = (hedef.y / 100) * (veri.h - 1);
+  const pay = Math.max(2, Math.round(Math.min(veri.w, veri.h) * 0.018));
+  const sol = Math.max(0, Math.floor(x - pay));
+  const ust = Math.max(0, Math.floor(y - pay));
+  const w = Math.min(veri.w - sol, pay * 2 + 1);
+  const h = Math.min(veri.h - ust, pay * 2 + 1);
+  return [veri.murekkep, veri.dolgu].some((tuval) => {
+    const pikseller = tuval.getContext("2d")?.getImageData(sol, ust, w, h).data;
+    return pikseller?.some((deger, i) => i % 4 === 3 && deger > 0);
   });
-  return sonuc;
 }
 
 export function IllustrasyonResimBlok({
@@ -171,23 +140,42 @@ export function IllustrasyonResimBlok({
   kutu: Blok["kutu"];
 }) {
   const tarif = tumAksiyonlar.find((a) => a.resimTarifi)?.resimTarifi;
+  const adlar = useMemo(() => resimEtiketleri(tumAksiyonlar), [tumAksiyonlar]);
   const { data: veri, error: hata } = useSWR(tarif ? ["illustrasyon-resim", tarif] : null, ([, t]) => resimVerisiAl(t), {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     revalidateIfStale: false,
     shouldRetryOnError: false,
   });
+  const { data: hedefler } = useSWR(tarif && adlar.length ? ["illustrasyon-hedefleri", tarif, adlar] : null,
+    ([, t, etiketler]) => resimHedefleriAl(t, etiketler), { revalidateOnFocus: false, revalidateOnReconnect: false });
+  const hedefHaritasi = useMemo(() => new Map(
+    (hedefler ?? []).filter((hedef) => veri && hedefGorunuyor(veri, hedef)).map((hedef) => [hedef.metin, hedef]),
+  ), [hedefler, veri]);
 
-  const alan = useMemo(() => resimAlani(kutu.w, kutu.h), [kutu.w, kutu.h]);
+  const oran = veri ? veri.w / veri.h : RESIM_ORANI;
+  const etiketli = adlar.length > 0;
+  const alan = useMemo(() => resimAlani(kutu.w, kutu.h, oran, etiketli), [kutu.w, kutu.h, oran, etiketli]);
   const resimP = parcalar.find((x) => x.aksiyon.resimTarifi)?.p ?? (parcalar.length ? 1 : 0);
   const { resimRef, kalemRef } = useKalemAnimasyonu(veri, resimP, alan);
 
   const boyut = aralikta(kutu.w / 38, 14, 22);
-  const sinir: Sinir = { x0: 4, y0: 4, x1: kutu.w - 4, y1: kutu.h - 4 };
-  const etiketler = etiketleriYerlestir(parcalar, alan, sinir, boyut);
+  const klip = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const ilerlemeler = new Map<string, number>();
+  let sonEtiketler: string[] = [];
+  for (const { aksiyon, p } of parcalar) {
+    const metinler = (aksiyon.etiketler ?? []).map((e) => e.metin.trim());
+    const etiketP = aksiyon.resimTarifi ? sinirla((p - 0.28) / 0.72) : p;
+    if (metinler.length && etiketP > 0) sonEtiketler = metinler;
+    for (const metin of metinler) ilerlemeler.set(metin, Math.max(ilerlemeler.get(metin) ?? 0, etiketP));
+  }
 
   return (
     <svg viewBox={`0 0 ${kutu.w} ${kutu.h}`} preserveAspectRatio="xMidYMid meet" overflow="hidden">
+      <defs>
+        <clipPath id={`${klip}-sol`}><rect x={0} y={0} width={alan.x - 4} height={kutu.h} /></clipPath>
+        <clipPath id={`${klip}-sag`}><rect x={alan.x + alan.w + 4} y={0} width={kutu.w - alan.x - alan.w - 4} height={kutu.h} /></clipPath>
+      </defs>
       {!veri && (
         <g>
           <rect x={alan.x} y={alan.y} width={alan.w} height={alan.h} rx={14} fill="none" stroke="#ced4da" strokeWidth={2} strokeDasharray="8 8" />
@@ -205,13 +193,30 @@ export function IllustrasyonResimBlok({
       )}
       <image ref={resimRef} x={alan.x} y={alan.y} width={alan.w} height={alan.h} preserveAspectRatio="xMidYMid meet" />
       <path ref={kalemRef} d="M0 0" stroke="none" fill="none" />
-      {etiketler.map((e) => {
-        const yaziP = sinirla(e.p * 1.7);
-        const okP = sinirla((e.p - 0.5) * 2.2);
+      {adlar.map((metin, i) => {
+        const p = ilerlemeler.get(metin) ?? 0;
+        if (p <= 0) return null;
+        const sol = i % 2 === 0;
+        const adet = sol ? Math.ceil(adlar.length / 2) : Math.floor(adlar.length / 2);
+        const aralik = kutu.h / (adet + 1);
+        const icKenar = sol ? alan.x : alan.x + alan.w;
+        const x = icKenar + (sol ? -16 : 16);
+        const y = (Math.floor(i / 2) + 1) * aralik;
+        const metinAlani = (sol ? x : kutu.w - x) - 8;
+        const font = Math.min(boyut, aralik * 0.72, metinAlani / Math.max(1, yaziGenisligi(metin, 1)));
+        const renk = VURGU_RENKLERI[i % VURGU_RENKLERI.length];
+        const hedef = hedefHaritasi.get(metin);
+        const okP = sinirla((p - 0.4) / 0.6);
         return (
-          <g key={e.anahtar}>
-            {e.ok && okP > 0 && <Ok {...e.ok} renk={e.renk} kalinlik={2} ucBoyutu={10} kaba seed={tohum(e.metin)} p={okP} />}
-            <Yazi x={e.x} y={e.y} metin={e.metin} boyut={boyut} renk={e.renk} hizala="middle" kalin p={yaziP} />
+          <g key={metin}>
+            {hedef && sonEtiketler.includes(metin) && okP > 0 && (
+              <Ok x1={icKenar + (sol ? -8 : 8)} y1={y - font * 0.28}
+                x2={alan.x + (hedef.x / 100) * alan.w} y2={alan.y + (hedef.y / 100) * alan.h}
+                renk={renk} kalinlik={1.8} ucBoyutu={9} p={okP} />
+            )}
+            <g clipPath={`url(#${klip}-${sol ? "sol" : "sag"})`}>
+              <Yazi x={x} y={y} metin={metin} boyut={font} renk={renk} hizala={sol ? "end" : "start"} kalin p={sinirla(p * 1.7)} />
+            </g>
           </g>
         );
       })}

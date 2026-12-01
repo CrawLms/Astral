@@ -37,6 +37,18 @@ function tuvalOlustur(w: number, h: number) {
   return t;
 }
 
+export async function hedefResmiHazirla(dataURL: string) {
+  const resim = await resimYukle(dataURL);
+  const olcek = Math.min(1, MAKS_GENISLIK / Math.max(resim.naturalWidth, resim.naturalHeight));
+  const tuval = tuvalOlustur(Math.max(1, Math.round(resim.naturalWidth * olcek)), Math.max(1, Math.round(resim.naturalHeight * olcek)));
+  const ctx = tuval.getContext("2d");
+  if (!ctx) throw new Error("Tuval desteklenmiyor");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, tuval.width, tuval.height);
+  ctx.drawImage(resim, 0, 0, tuval.width, tuval.height);
+  return tuval.toDataURL("image/jpeg", 0.78);
+}
+
 // En yakın komşu sıralaması: kalem bir noktadan ona en yakın henüz çizilmemiş noktaya atlar; böylece satır taraması
 // yerine gerçek çizgileri takip eder. Kaba ızgara (kova) araması ile ~3500 noktada bile birkaç ms sürer.
 function yakinKomsuSirala(xs: Int16Array, ys: Int16Array, sayi: number, gw: number, gh: number): Int16Array {

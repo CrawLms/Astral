@@ -419,13 +419,9 @@ export type HazirSahneAksiyonu = {
 export type ResimEtiketi = {
   /** Türkçe düz metin (LaTeX yok). */
   metin: string;
-  /** 5..95 arası etiket konumu. */
-  xYuzde: number;
-  yYuzde: number;
-  /** Okun göstereceği parça konumu (isteğe bağlı). */
-  hedefXYuzde?: number;
-  hedefYYuzde?: number;
 };
+
+export type ResimHedefi = { metin: string; x: number; y: number };
 
 export type IllustrasyonResimAksiyonu = {
   tip: "illustrasyon_resim";

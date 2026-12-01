@@ -21,8 +21,11 @@ type Secenekler = {
 };
 
 const KELIME_MS = 400;
+const SES_BEKLEME_MS = 1400;
+const SES_ISTEK_ZAMAN_ASIMI_MS = 62000;
 const bekle = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 const tahminiSure = (metin: string, hiz: number) => Math.max(1400, metin.trim().split(/\s+/).filter(Boolean).length * KELIME_MS) / hiz;
+type KonusmaSaati = (simdi: number) => number;
 
 function turkceSes() {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
@@ -49,7 +52,6 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
 
   const canliRef = useRef<CanliKatman>({ kalem: null, vurgu: null });
   const playbackTokenRef = useRef(0);
-  const rafRef = useRef(0);
   const sahnelerRef = useRef<Sahne[]>([]);
   const aktifRef = useRef(-1);
   const aktifVurusRef = useRef(0);
@@ -59,7 +61,9 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
   const sesIdRef = useRef(ogretmenSesi);
   const onSahneRef = useRef(onSahne);
   const onVurusRef = useRef(onVurus);
-  const sesRef = useRef<HTMLAudioElement | null>(null);
+  const sesiBitirRef = useRef<(() => void) | null>(null);
+  const hazirSeslerRef = useRef(new Map<string, Promise<Blob | null>>());
+  const hazirlananSeslerRef = useRef(0);
   const sahneyiOynatRef = useRef<(sira: number, baslangic?: number) => void>(() => {});
 
   useEffect(() => {
@@ -74,147 +78,182 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
   }, [hiz]);
   useEffect(() => {
     sesAcikRef.current = sesAcik;
-    if (!sesAcik && typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-    if (!sesAcik) sesRef.current?.pause();
+    if (!sesAcik) sesiBitirRef.current?.();
   }, [sesAcik]);
 
   const durdur = useCallback(() => {
     playbackTokenRef.current++;
-    sesRef.current?.pause();
-    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-    cancelAnimationFrame(rafRef.current);
+    sesiBitirRef.current?.();
     canliRef.current.kalem = null;
+    canliRef.current.vurgu = null;
     setKonusuyor(false);
   }, []);
 
-  const seslendir = useCallback((metin: string, token: number, onIlerleme: (oran: number) => void) => {
+  const sesiHazirla = useCallback((hamMetin: string | undefined) => {
+    const metin = hamMetin?.trim();
+    if (!metin || !sesAcikRef.current) return;
+    const sesId = sesIdRef.current;
+    const anahtar = JSON.stringify([sesId, metin]);
+    const hazir = hazirSeslerRef.current;
+    const bulunan = hazir.get(anahtar);
+    if (bulunan) return bulunan;
+    if (hazirlananSeslerRef.current >= 2) return;
+
+    hazirlananSeslerRef.current++;
+    const sonuc = fetch("/api/ses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ metin, sesId }),
+      signal: AbortSignal.timeout(SES_ISTEK_ZAMAN_ASIMI_MS),
+    }).then(async (yanit) => (yanit.ok ? await yanit.blob() : null))
+      .catch(() => null)
+      .then((ses) => {
+        hazirlananSeslerRef.current--;
+        if (!ses && hazir.get(anahtar) === sonuc) hazir.delete(anahtar);
+        return ses;
+      });
+    hazir.set(anahtar, sonuc);
+    if (hazir.size > 8) hazir.delete(hazir.keys().next().value!);
+    return sonuc;
+  }, []);
+
+  const seslendir = useCallback((metin: string, token: number, saatBaslat: (saat: KonusmaSaati) => void) => {
     return new Promise<void>((resolve) => {
       let bitti = false;
       let sesiTemizle: (() => void) | undefined;
-      const istek = new AbortController();
-      const istekZamanlayicisi = window.setTimeout(() => istek.abort(), 62000);
+      let beklemeZamanlayicisi: number | undefined;
       let oynatmaZamanlayicisi: number | undefined;
       const tamam = () => {
         if (bitti) return;
         bitti = true;
-        window.clearTimeout(istekZamanlayicisi);
+        window.clearTimeout(beklemeZamanlayicisi);
         window.clearTimeout(oynatmaZamanlayicisi);
-        istek.abort();
+        if (sesiBitirRef.current === tamam) sesiBitirRef.current = null;
         sesiTemizle?.();
         resolve();
       };
+      if (!metin.trim() || token !== playbackTokenRef.current || !sesAcikRef.current) return tamam();
+      sesiBitirRef.current = tamam;
       const sure = tahminiSure(metin, hizRef.current);
-      const oynatmaZamaniniBaslat = () => {
-        window.clearTimeout(oynatmaZamanlayicisi);
-        oynatmaZamanlayicisi = window.setTimeout(tamam, sure * 2.5 + 5000);
-      };
-      if (!metin.trim() || token !== playbackTokenRef.current) return tamam();
+      const yerelSes = turkceSes();
       const tarayiciSesi = () => {
         if (bitti || token !== playbackTokenRef.current || !sesAcikRef.current || !("speechSynthesis" in window)) return tamam();
-        window.clearTimeout(istekZamanlayicisi);
-        oynatmaZamaniniBaslat();
+        window.clearTimeout(oynatmaZamanlayicisi);
+        oynatmaZamanlayicisi = window.setTimeout(tamam, sure * 2.5 + 5000);
         const soz = new SpeechSynthesisUtterance(metin);
         soz.lang = "tr-TR";
-        const ses = turkceSes();
+        const ses = yerelSes ?? turkceSes();
         if (ses) soz.voice = ses;
         soz.rate = hizRef.current;
+        let okunan = 0;
+        soz.onstart = () => {
+          const baslangic = performance.now();
+          saatBaslat((simdi) => Math.max(okunan, Math.min(0.95, (simdi - baslangic) / sure)));
+        };
         soz.onboundary = (e) => {
-          if (token === playbackTokenRef.current) onIlerleme((e.charIndex + (e.charLength || 0)) / metin.length);
+          okunan = Math.max(okunan, (e.charIndex + (e.charLength || 0)) / metin.length);
         };
         soz.onend = tamam;
         soz.onerror = tamam;
+        sesiTemizle = () => {
+          soz.onstart = soz.onboundary = soz.onend = soz.onerror = null;
+          window.speechSynthesis.cancel();
+        };
         window.speechSynthesis.speak(soz);
       };
-      fetch("/api/ses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ metin, sesId: sesIdRef.current }),
-        signal: istek.signal,
-      })
-        .then(async (r) => {
-          if (r.ok) return r.blob();
-          throw new Error(`Pocket TTS yanıtı: ${r.status}`);
-        })
-        .then((blob) => {
-          if (bitti || token !== playbackTokenRef.current || !sesAcikRef.current) return tamam();
-          window.clearTimeout(istekZamanlayicisi);
-          oynatmaZamaniniBaslat();
-          const adres = URL.createObjectURL(blob);
-          const ses = new Audio(adres);
-          sesRef.current = ses;
-          ses.playbackRate = hizRef.current;
-          ses.ontimeupdate = () => {
-            if (token === playbackTokenRef.current && ses.duration) onIlerleme(ses.currentTime / ses.duration);
-          };
-          sesiTemizle = () => {
-            ses.pause();
-            URL.revokeObjectURL(adres);
-            if (sesRef.current === ses) sesRef.current = null;
-          };
-          ses.onended = tamam;
-          const oynatmaHatasi = () => {
-            if (!sesiTemizle) return;
-            sesiTemizle();
-            sesiTemizle = undefined;
-            tarayiciSesi();
-          };
-          ses.onerror = oynatmaHatasi;
-          void ses.play().catch(oynatmaHatasi);
-        })
-        .catch((hata) => {
-          if (!istek.signal.aborted) console.warn("Pocket TTS sesi alınamadı", hata);
+      const hazirlanan = sesiHazirla(metin);
+      if (!hazirlanan) return tarayiciSesi();
+      let tarayiciyaGecti = false;
+      if (yerelSes) {
+        beklemeZamanlayicisi = window.setTimeout(() => {
+          tarayiciyaGecti = true;
           tarayiciSesi();
-        });
+        }, SES_BEKLEME_MS);
+      }
+      void hazirlanan.then((blob) => {
+        if (bitti || tarayiciyaGecti) return;
+        window.clearTimeout(beklemeZamanlayicisi);
+        if (!blob) return tarayiciSesi();
+
+        const adres = URL.createObjectURL(blob);
+        const ses = new Audio(adres);
+        ses.playbackRate = hizRef.current;
+        const temizle = () => {
+          ses.onplaying = ses.onended = ses.onerror = null;
+          ses.pause();
+          URL.revokeObjectURL(adres);
+        };
+        sesiTemizle = temizle;
+        const oynatmaHatasi = () => {
+          if (bitti || sesiTemizle !== temizle) return;
+          temizle();
+          sesiTemizle = undefined;
+          tarayiciSesi();
+        };
+        oynatmaZamanlayicisi = window.setTimeout(oynatmaHatasi, SES_BEKLEME_MS);
+        ses.onplaying = () => {
+          window.clearTimeout(oynatmaZamanlayicisi);
+          const sureMs = Number.isFinite(ses.duration) ? ses.duration * 1000 / ses.playbackRate : sure;
+          oynatmaZamanlayicisi = window.setTimeout(tamam, sureMs + 5000);
+          saatBaslat(() => (ses.duration > 0 ? ses.currentTime / ses.duration : 0));
+        };
+        ses.onended = tamam;
+        ses.onerror = oynatmaHatasi;
+        void ses.play().catch(oynatmaHatasi);
+      });
     });
-  }, []);
+  }, [sesiHazirla]);
 
   const konus = useCallback(
     async (metin: string, token: number) => {
       if (!sesAcikRef.current) return;
-      setKonusuyor(true);
-      await seslendir(metin, token, () => {});
+      await seslendir(metin, token, () => setKonusuyor(true));
       if (token === playbackTokenRef.current) setKonusuyor(false);
     },
     [seslendir],
   );
 
   const vurusuOynat = useCallback(
-    async (vurus: Vurus, token: number) => {
+    async (vurus: Vurus, token: number, cizimeBasla: () => void) => {
       const sesli = sesAcikRef.current && Boolean(vurus.soz.trim());
-      const sure = tahminiSure(vurus.soz, hizRef.current);
+      const sure = vurus.soz.trim() ? tahminiSure(vurus.soz, hizRef.current) : 350;
       const baslangic = performance.now();
-      let sinir = 0;
-      let konusmaBitti = !sesli;
-      let bitisZamani = 0;
-      let bitisP = 0;
-      let sonP = 0;
-      setKonusuyor(sesli);
+      let saat: KonusmaSaati | undefined;
+      let bitis: number | undefined;
+      let bitisIlerlemesi = 0;
+      let ilerlenen = 0;
+      if (!sesli) cizimeBasla();
 
       const konusma = sesli
-        ? seslendir(vurus.soz, token, (oran) => {
-            sinir = Math.max(sinir, oran);
+        ? seslendir(vurus.soz, token, (okuyucu) => {
+            if (token !== playbackTokenRef.current) return;
+            if (!saat) cizimeBasla();
+            saat = okuyucu;
+            setKonusuyor(true);
           }).then(() => {
-            konusmaBitti = true;
-            bitisZamani = performance.now();
-            bitisP = sonP;
+            bitis = performance.now();
+            bitisIlerlemesi = ilerlenen;
+            if (token !== playbackTokenRef.current) return;
+            setKonusuyor(false);
+            if (!saat) cizimeBasla();
           })
         : Promise.resolve();
 
       const cizim = new Promise<void>((resolve) => {
         const kare = (simdi: number) => {
           if (token !== playbackTokenRef.current) return resolve();
-          const zaman = (simdi - baslangic) / sure;
-          let p: number;
-          if (!sesli) p = zaman;
-          else if (!konusmaBitti) p = Math.min(0.96, Math.max(zaman * 0.92, sinir * 1.04));
-          else p = Math.max(bitisP, bitisP + (simdi - bitisZamani) / 350);
-          p = Math.min(1, p);
-          sonP = p;
-          ilerleme.ayarla(p);
-          if (p >= 1) return resolve();
-          rafRef.current = requestAnimationFrame(kare);
+          let p = 0;
+          if (!sesli) p = (simdi - baslangic) / sure;
+          else if (bitis !== undefined) {
+            const kapanis = saat ? 140 : Math.min(sure, 1500);
+            p = bitisIlerlemesi + (1 - bitisIlerlemesi) * (simdi - bitis) / kapanis;
+          } else if (saat) p = saat(simdi);
+          ilerlenen = Math.min(1, Math.max(ilerlenen, p));
+          ilerleme.ayarla(ilerlenen);
+          if (ilerlenen >= 1) return resolve();
+          requestAnimationFrame(kare);
         };
-        rafRef.current = requestAnimationFrame(kare);
+        requestAnimationFrame(kare);
       });
 
       await Promise.all([cizim, konusma]);
@@ -249,6 +288,7 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
       if (apiRef.current) sahneyeOdaklan(apiRef.current, sira);
       onSahneRef.current(sahne, sira);
       latexOnYukle(sahne.vuruslar[baslangicVurus]);
+      void sesiHazirla(sahne.vuruslar[baslangicVurus]?.soz);
 
       for (let i = baslangicVurus; i < sahne.vuruslar.length; i++) {
         if (token !== playbackTokenRef.current) return;
@@ -258,8 +298,14 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
         ilerleme.ayarla(0);
         onVurusRef.current(sahne, vurus, sahne.ek ? -1 : sira);
         latexOnYukle(sahne.vuruslar[i + 1]);
-        vurgula(sahne, sira, vurus);
-        await vurusuOynat(vurus, token);
+        const sonrakiMetin = sahne.vuruslar[i + 1]?.soz ?? (
+          sahne.miniGorev ? `Mini görev: ${sahne.miniGorev.yonerge}` :
+          sahne.miniSoru ? `Şimdi sana bir soru: ${sahne.miniSoru}` :
+          sahnelerRef.current[sira + 1]?.vuruslar[0]?.soz
+        );
+        const oynatma = vurusuOynat(vurus, token, () => vurgula(sahne, sira, vurus));
+        void sesiHazirla(sonrakiMetin);
+        await oynatma;
       }
       if (token !== playbackTokenRef.current) return;
 
@@ -309,7 +355,7 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
       setOynatiliyor(false);
       if (!sahne.ek) setBitti(true);
     },
-    [apiRef, durdur, ilerleme, konus, vurgula, vurusuOynat],
+    [apiRef, durdur, ilerleme, konus, sesiHazirla, vurgula, vurusuOynat],
   );
 
   useEffect(() => {
@@ -361,9 +407,10 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
       setBitti(false);
       setOynatiliyor(false);
       ilerleme.ayarla(0);
+      void sesiHazirla(yeni[0]?.vuruslar[0]?.soz);
       if (yeni.length && hemenOynat) void sahneyiOynat(0);
     },
-    [durdur, ilerleme, sahneyiOynat],
+    [durdur, ilerleme, sahneyiOynat, sesiHazirla],
   );
 
   const ekSahneOynat = useCallback(
@@ -428,9 +475,11 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
   }, [apiRef]);
 
   useEffect(() => {
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.getVoices();
-    return () => window.speechSynthesis.cancel();
+    if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+    return () => {
+      playbackTokenRef.current++;
+      sesiBitirRef.current?.();
+    };
   }, []);
 
   return {
