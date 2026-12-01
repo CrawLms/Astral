@@ -1,9 +1,9 @@
 export type OgretmenSesi = { id: string; ad: string; aciklama: string };
 
 export const OGRETMEN_SESLERI: OgretmenSesi[] = [
-  { id: "o9DOmAyPjfFu8AfoFAnM", ad: "Öğretmen Sesi 1", aciklama: "Voice Design" },
-  { id: "cWMhk6QNJcc3Wl95qwmf", ad: "Öğretmen Sesi 2", aciklama: "Voice Design" },
-  { id: "NNn9dv8zq2kUo7d3JSGG", ad: "Öğretmen Sesi 3", aciklama: "Voice Design" },
+  { id: "o9DOmAyPjfFu8AfoFAnM", ad: "Öğretmen Sesi 1", aciklama: "Profesyonel ElevenLabs sesi" },
+  { id: "cWMhk6QNJcc3Wl95qwmf", ad: "Öğretmen Sesi 2", aciklama: "Profesyonel ElevenLabs sesi" },
+  { id: "NNn9dv8zq2kUo7d3JSGG", ad: "Öğretmen Sesi 3", aciklama: "Profesyonel ElevenLabs sesi" },
   // Voice Library sesleri ElevenLabs API'sinde ücretli plan gerektirir.
   { id: "J17lijyP1BHYcM7ld0Rg", ad: "Adem Hoca", aciklama: "Erkek · derin, ciddi, profesyonel" },
   { id: "UeybxBRjI6mrBwoIZOKU", ad: "Emin Hoca", aciklama: "Erkek · profesyonel, bilgilendirici" },
