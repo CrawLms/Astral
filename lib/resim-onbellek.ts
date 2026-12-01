@@ -35,7 +35,7 @@ async function sunucudanAl(tarif: string): Promise<string | null> {
 }
 
 async function yukle(tarif: string): Promise<string | null> {
-  const anahtar = `resim:${tarif}`;
+  const anahtar = `resim:v2:${tarif}`;
   if (idbVar()) {
     const kayitli = await get<string>(anahtar, depoAl()).catch(() => undefined);
     if (kayitli) return kayitli;

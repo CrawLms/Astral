@@ -1,14 +1,9 @@
 import "server-only";
 
-// Tüm yapay zekâ ayarlarının tek kaynağı. Yalnızca sunucuda okunur; istemci paketine girmez.
-// apiKey boş bırakılırsa güvenlik için OPENAI_COMPAT_API_KEY sunucu değişkeni yedek olarak kullanılır,
-// böylece gizli anahtarı herkese açık bir repoya yazmak zorunda kalmazsınız.
 export const AI_AYARLARI = {
-  baseUrl: "https://api.noxery.net/v1",
-  apiKey: "nox-54626b3a878d1624d4aea7c79bc4bf9bdeb70f483b26338e",
-  varsayilanModel: "claude-opus-5.5",
-  // gpt-6-astra yalnızca "low" | "medium" | "high" destekler. Model artık ham SVG çizmediği için
-  // (illüstrasyonları ücretsiz Resim AI üretir) orta mod hem yeterli hem çok daha az token harcar.
+  baseUrl: "https://noxery.net/v1",
+  varsayilanModel: "claude-sonnet-5.5",
+  gorselModel: "gpt-image-2.5-flare",
   reasoningEffort: "medium",
   compat: {
     maxTokens: 100000,

@@ -28,10 +28,10 @@ const PLACEHOLDER_DESENI = /^(your[-_ ]?|<|\.\.\.|xxx|changeme|placeholder|buray
 
 function envDogrula(ad: string, deger: string) {
   if (!deger) {
-    throw new AiHatasi(`config/ai-config.ts içindeki ${ad} alanı boş. Değeri bu dosyaya girin.`, 500);
+    throw new AiHatasi(`${ad} değeri yapılandırılmamış.`, 500);
   }
   if (PLACEHOLDER_DESENI.test(deger)) {
-    throw new AiHatasi(`config/ai-config.ts içindeki ${ad} değeri örnek/placeholder gibi görünüyor. Gerçek değeri girin.`, 500);
+    throw new AiHatasi(`${ad} değeri örnek/placeholder gibi görünüyor. Gerçek değeri girin.`, 500);
   }
   for (let i = 0; i < deger.length; i++) {
     const kod = deger.charCodeAt(i);
@@ -49,8 +49,8 @@ function envDogrula(ad: string, deger: string) {
 
 export function apiAyarlari() {
   const baseUrl = AI_AYARLARI.baseUrl.trim();
-  const apiKey = (AI_AYARLARI.apiKey as string).trim() || (process.env.OPENAI_COMPAT_API_KEY ?? "").trim();
-  envDogrula("apiKey", apiKey);
+  const apiKey = (process.env.OPENAI_COMPAT_API_KEY ?? "").trim();
+  envDogrula("OPENAI_COMPAT_API_KEY", apiKey);
   envDogrula("baseUrl", baseUrl);
   if (!/^https?:\/\/[^\s/]+/i.test(baseUrl)) {
     throw new AiHatasi("config/ai-config.ts içindeki baseUrl geçerli bir http(s) adresi değil (ör. https://api.noxery.net/v1).", 400);
@@ -344,7 +344,7 @@ export function hataYaniti(hata: unknown, model: string) {
   console.error("[tahta] AI hatası:", kod, mesaj);
 
   let ipucu = "";
-  if (kod === 401) ipucu = " config/ai-config.ts içindeki apiKey değerini kontrol edin.";
+  if (kod === 401) ipucu = " OPENAI_COMPAT_API_KEY ortam değişkenini kontrol edin.";
   else if (kod === 403) ipucu = ` "${model}" modeline erişim izniniz olmayabilir.`;
   else if (kod === 404) ipucu = ` "${model}" modeli bulunamamış olabilir; config/ai-config.ts içindeki varsayilanModel değerini kontrol edin.`;
   else if (kod === 429) ipucu = " İstek sınırı/kota aşıldı, biraz bekleyip tekrar deneyin.";
