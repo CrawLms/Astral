@@ -57,6 +57,7 @@ export function useOynatici({ apiRef, sesAcik, hiz, onSahne, onVurus }: Secenekl
   const hizRef = useRef(hiz);
   const onSahneRef = useRef(onSahne);
   const onVurusRef = useRef(onVurus);
+  const sesRef = useRef<HTMLAudioElement | null>(null);
   const sahneyiOynatRef = useRef<(sira: number, baslangic?: number) => void>(() => {});
 
   useEffect(() => {
@@ -69,10 +70,12 @@ export function useOynatici({ apiRef, sesAcik, hiz, onSahne, onVurus }: Secenekl
   useEffect(() => {
     sesAcikRef.current = sesAcik;
     if (!sesAcik && typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (!sesAcik) sesRef.current?.pause();
   }, [sesAcik]);
 
   const durdur = useCallback(() => {
     playbackTokenRef.current++;
+    sesRef.current?.pause();
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     cancelAnimationFrame(rafRef.current);
     canliRef.current.kalem = null;
@@ -91,6 +94,7 @@ export function useOynatici({ apiRef, sesAcik, hiz, onSahne, onVurus }: Secenekl
       const sure = tahminiSure(metin, hizRef.current);
       const guvenlik = window.setTimeout(tamam, sure * 2.5 + 5000);
       if (!metin.trim() || token !== playbackTokenRef.current) return tamam();
+      const tarayiciSesi = () => {
       const soz = new SpeechSynthesisUtterance(metin);
       soz.lang = "tr-TR";
       const ses = turkceSes();
@@ -102,6 +106,25 @@ export function useOynatici({ apiRef, sesAcik, hiz, onSahne, onVurus }: Secenekl
       soz.onend = tamam;
       soz.onerror = tamam;
       window.speechSynthesis.speak(soz);
+      };
+      // Önce ElevenLabs sesi; olmazsa tarayıcı sesine düş.
+      fetch("/api/ses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ metin }) })
+        .then((r) => (r.ok ? r.blob() : Promise.reject()))
+        .then((blob) => {
+          if (bitti || token !== playbackTokenRef.current) return tamam();
+          const ses = new Audio(URL.createObjectURL(blob));
+          sesRef.current = ses;
+          ses.playbackRate = hizRef.current;
+          ses.ontimeupdate = () => {
+            if (token === playbackTokenRef.current && ses.duration) onIlerleme(ses.currentTime / ses.duration);
+          };
+          ses.onended = tamam;
+          ses.onerror = tamam;
+          ses.play().catch(tamam);
+        })
+        .catch(() => {
+          if (!bitti) tarayiciSesi();
+        });
     });
   }, []);
 

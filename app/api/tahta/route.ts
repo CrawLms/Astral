@@ -281,7 +281,7 @@ function metindenDersKur(baslik: string, metin: string): Sahne[] {
   for (let i = 0; i < cumleler.length && vuruslar.length < 12; i += VURUS_CUMLE) {
     const soz = cumleler.slice(i, i + VURUS_CUMLE).join(" ").slice(0, 400);
     if (!soz) continue;
-    const not = cumleler[Math.min(i, cumleler.length - 1)].slice(0, 160);
+    const not = cumleler[Math.min(i, cumleler.length - 1)];
     vuruslar.push({
       id: `v${vuruslar.length + 1}`,
       soz,
@@ -1247,11 +1247,11 @@ function aksiyonTemizle(ham: Record<string, unknown>): Aksiyon | undefined {
     }
     case "formul_ve_not": {
       const hamLatex = yazi(h.latex, 600);
-      const hamNot = duz(h.not, 160);
+      const hamNot = duz(h.not, 300);
       const temizNot = hamNot && !RENK_ANAHTARLARI.has(hamNot.toLocaleLowerCase("tr")) ? hamNot : undefined;
       const latexMetni = hamLatex ? yaziyaCevir(hamLatex) : undefined;
       const latex = latexMetni || !hamLatex ? undefined : latexKacisOnar(hamLatex) || undefined;
-      const not = latexMetni ? [latexMetni, temizNot].filter(Boolean).join(" — ").slice(0, 200) : temizNot;
+      const not = latexMetni ? [latexMetni, temizNot].filter(Boolean).join(" — ").slice(0, 360) : temizNot;
       return latex || not ? { tip: "formul_ve_not", gorsel, latex, not, renk: renk(h.renk), altiCizili: h.altiCizili === true } : undefined;
     }
     case "vurgula":
@@ -1334,8 +1334,14 @@ function anahtarIfade(soz: string, maksKelime = 8) {
   for (let i = 0; i < 3; i++) temiz = temiz.replace(GIRIS_KALIBI, "").trim();
   const kelimeler = temiz.split(/\s+/).filter(Boolean);
   if (kelimeler.length < 2) return undefined;
-  const kisa = kelimeler.slice(0, maksKelime).join(" ").replace(/[,;:—–]+$/, "");
-  return buyukBasla(kelimeler.length > maksKelime ? `${kisa}…` : kisa);
+  // "…" ile yarım bırakmak yerine cümleyi tam yazar; tahta satırlara böler. Çok uzunsa son virgülde keser.
+  let secim = kelimeler;
+  if (kelimeler.length > maksKelime * 2) {
+    const kesik = kelimeler.slice(0, maksKelime * 2).join(" ");
+    const virgul = kesik.lastIndexOf(",");
+    secim = (virgul > kesik.length / 2 ? kesik.slice(0, virgul) : kesik).split(/\s+/);
+  }
+  return buyukBasla(secim.join(" ").replace(/[,;:—–]+$/, ""));
 }
 
 // Model bazı sahnelerde hiç çizim üretmeyebiliyor ya da vuruşların çoğunu boş bırakabiliyor; bu durumda öğretmen
