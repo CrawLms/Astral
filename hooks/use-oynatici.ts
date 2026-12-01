@@ -109,7 +109,11 @@ export function useOynatici({ apiRef, sesAcik, hiz, onSahne, onVurus }: Secenekl
       };
       // Önce ElevenLabs sesi; olmazsa tarayıcı sesine düş.
       fetch("/api/ses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ metin }) })
-        .then((r) => (r.ok ? r.blob() : Promise.reject()))
+        .then(async (r) => {
+          if (r.ok) return r.blob();
+          console.warn("ElevenLabs sesi alınamadı", r.status, await r.text().catch(() => ""));
+          return Promise.reject();
+        })
         .then((blob) => {
           if (bitti || token !== playbackTokenRef.current) return tamam();
           const ses = new Audio(URL.createObjectURL(blob));
@@ -119,8 +123,13 @@ export function useOynatici({ apiRef, sesAcik, hiz, onSahne, onVurus }: Secenekl
             if (token === playbackTokenRef.current && ses.duration) onIlerleme(ses.currentTime / ses.duration);
           };
           ses.onended = tamam;
-          ses.onerror = tamam;
-          ses.play().catch(tamam);
+          ses.onerror = () => {
+            if (!bitti) tarayiciSesi();
+          };
+          ses.play().catch((e) => {
+            console.warn("ElevenLabs sesi oynatılamadı", e);
+            if (!bitti) tarayiciSesi();
+          });
         })
         .catch(() => {
           if (!bitti) tarayiciSesi();
