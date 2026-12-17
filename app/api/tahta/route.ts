@@ -309,7 +309,7 @@ ${ASAMA_LISTESI}
 - Her sahnenin "asama" alanı 1-6 arası bir sayıdır ve sahneler aşama sırasına göre dizilir (asama değeri hiç azalmaz).
 
 SAHNE SAYISI — SEN KARAR VERİRSİN, AMA KONU EKSİKSİZ ÖĞRETİLMELİ:
-- Sabit bir sayı yok. Konuyu baştan sona, hiçbir tanım/kural/formül/özellik/çözümlü örnek atlanmadan öğretmek için kaç sahne gerekiyorsa o kadar sahne kur: kısa bir konu 12-15, orta bir konu 20-30, yoğun bir ünite 30-40 sahne olabilir. KESİN ÜST SINIR ${MAKS_SAHNE} sahnedir.
+- Sabit bir sayı ya da hedef aralık yok. Bu aşamadaki konuların HEPSİNİ baştan sona, hiçbir tanım/kural/formül/özellik/çözümlü örnek atlanmadan öğretmek için kaç sahne gerekiyorsa tam o kadar sahne kur (ör. 9, 17, 23, 34 — herhangi bir sayı olabilir). Konu eksiksiz öğretildiği noktada dur; sayıyı yuvarlamak veya bir hedefe ulaşmak için dolgu/tekrar sahnesi ekleme, sahne sayısını azaltmak için de konuyu kısaltma. KESİN ÜST SINIR ${MAKS_SAHNE} sahnedir.
 - ÖZETLEME YASAK. İki farklı kavramı tek sahneye sıkıştırma; her sahne TEK bir öğretim adımını derinlemesine öğretir. Bir kavram hem tanım hem örnek gerektiriyorsa ayrı sahneler kur.
 - Kapsam denetimi: planı bitirmeden önce metindeki her tanımın, kuralın, formülün, sınıflandırmanın, tarihin/olayın, özelliğin ve kitaptaki her çözümlü örnek sorunun en az bir sahnenin "kapsam" alanında geçtiğini kontrol et. Eksik varsa sahne ekle.
 - Kitaptaki çözümlü örnek soruların HER BİRİ 5. aşamada ayrı bir sahnede adım adım çözülür. Kitapta örnek yoksa kolaydan zora en az 2 örneği sen kur.
@@ -372,7 +372,8 @@ ${YARATICI_TAHTA}
 YALNIZCA şu JSON'u döndür:
 {"baslik":"...","gorselPlan":"...","miniSoru":"...","miniGorev":null,"vuruslar":[{"id":"v1","soz":"...","aksiyonlar":[]}]}`;
 
-const DERS_PLANI_METIN_SINIRI = 60_000;
+// Bir aşama kitabın altıda birini kapsadığı için metin sınırı geniş tutulur; kesilen sayfalar derste eksik kalırdı.
+const DERS_PLANI_METIN_SINIRI = 160_000;
 const SAHNE_TAM_METIN_SINIRI = 30_000;
 
 function asamaNo(ham: unknown): AsamaNo {

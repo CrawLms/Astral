@@ -265,7 +265,7 @@ export function KenarCubugu({
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   {kitapDersi ? `${kitapDersi} · ` : ""}
-                  {tamamlanan}/{uniteler.length} ünite tamamlandı
+                  {tamamlanan}/{uniteler.length} aşama tamamlandı
                 </p>
               </div>
               <button
@@ -351,7 +351,7 @@ export function KenarCubugu({
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground">
             <BookOpen className="size-8" aria-hidden />
-            <p className="text-sm">Bir kitap PDF&apos;i yükleyin; yapay zekâ ünite ünite ders planını çıkarsın.</p>
+            <p className="text-sm">Bir kitap PDF&apos;i yükleyin; yapay zekâ kitabı 6 aşamalı ders planına ayırsın.</p>
           </div>
         )}
       </div>

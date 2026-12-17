@@ -15,7 +15,8 @@ type HamUnite = {
 };
 
 const CHUNK_KARAKTER = 24_000;
-const ES_ZAMANLI = 3;
+// Tüm parçalar aynı anda planlanır; sırayla işlemek büyük kitaplarda rotanın süre sınırını aşıyordu.
+const ES_ZAMANLI = 12;
 
 const TALIMAT = `Sen deneyimli bir öğretmen ve müfredat planlayıcısısın.
 Sana bir ders kitabının sayfa sayfa başlık/özet bilgileri veriliyor ("[Sayfa N] ..." biçiminde).
@@ -98,6 +99,90 @@ function normallestir(hamlar: HamUnite[], minSayfa: number, maxSayfa: number): U
   }));
 }
 
+const ASAMA_SAYISI = 6;
+
+const GRUPLAMA_TALIMATI = `Sen deneyimli bir öğretmen ve müfredat planlayıcısısın.
+Sana bir ders kitabının sırayla numaralanmış konu listesi (alt konularıyla birlikte) veriliyor. Önce konuları ANALİZ ET: hangi konular aynı ana kavramın parçası, hangisi hangisinin ön bilgisi, nerede yeni bir ana konuya geçiliyor. Sonra bu konuları kitabın sırasını bozmadan TAM OLARAK ${ASAMA_SAYISI} ARDIŞIK AŞAMAYA böl.
+
+Kurallar:
+- Tam olarak ${ASAMA_SAYISI} aşama olacak; ne eksik ne fazla.
+- Bölme KONUYA GÖRE yapılır, sayfa sayısına göre DEĞİL. Sayfa sayılarını dengelemeye çalışma; aşamalar farklı büyüklükte olabilir.
+- Her aşama kendi içinde bütünlüklü bir ana konu/kavram ailesidir: bir kavram, onun özellikleri, işlemleri ve örnekleri aynı aşamada kalır. Bir ana konuyu iki aşamaya bölme; ilgisiz ana konuları tek aşamada birleştirme.
+- Her aşama, içindeki tüm konular hiçbir tanım, kural, formül veya örnek atlanmadan en fazla 40 sahnelik bir derste eksiksiz öğretilebilecek büyüklükte olmalı. Bir ana konu buna sığmayacak kadar büyükse onu kendi alt konu sınırlarından iki aşamaya ayır.
+- Her aşama bir veya daha fazla ARDIŞIK konudan oluşur; her konu tam olarak bir aşamada yer alır ve hiçbir konu atlanmaz.
+- "baslik" aşamanın ana konusunu anlatan kısa Türkçe bir başlık olsun (en fazla 8 kelime).
+- "ilk" ve "son" aşamaya giren ilk ve son konunun numarasıdır (1'den başlar).
+- YALNIZCA şu JSON'u döndür:
+{"asamalar":[{"baslik":"...","ilk":1,"son":7}]}`;
+
+type Grup = { baslik: string; ilk: number; son: number };
+
+// Yalnızca yapay zekâ iki denemede de geçerli gruplama veremezse: konu sayısına göre 6 ardışık parça (sayfaya bakılmaz).
+function konuSayisinaGoreGrupla(konular: Unite[]): Grup[] {
+  return Array.from({ length: ASAMA_SAYISI }, (_, g) => {
+    const ilk = Math.round((g * konular.length) / ASAMA_SAYISI);
+    const son = Math.round(((g + 1) * konular.length) / ASAMA_SAYISI) - 1;
+    return { baslik: konular[ilk].baslik, ilk, son };
+  });
+}
+
+function gruplariDogrula(ham: unknown, adet: number): Grup[] | null {
+  if (!Array.isArray(ham) || ham.length !== ASAMA_SAYISI) return null;
+  const gruplar = ham.map((g) => ({
+    baslik: String(g?.baslik ?? "").trim().slice(0, 90),
+    ilk: Math.round(Number(g?.ilk)) - 1,
+    son: Math.round(Number(g?.son)) - 1,
+  }));
+  let beklenen = 0;
+  for (const g of gruplar) {
+    if (!g.baslik || g.ilk !== beklenen || g.son < g.ilk || g.son >= adet) return null;
+    beklenen = g.son + 1;
+  }
+  return beklenen === adet ? gruplar : null;
+}
+
+async function altiAsamayaBol(model: string, konular: Unite[], ders: string): Promise<Unite[]> {
+  let gruplar: Grup[] | null = null;
+  if (konular.length > ASAMA_SAYISI) {
+    const liste = konular
+      .map((k, i) => `${i + 1}. ${k.baslik}${k.altKonular.length ? ` — ${k.altKonular.join("; ")}` : ""}`)
+      .join("\n");
+    const mesajlar = [
+      { role: "system" as const, content: GRUPLAMA_TALIMATI },
+      { role: "user" as const, content: `${ders ? `Ders: ${ders}\n` : ""}Konu listesi (${konular.length} konu):\n${liste}` },
+    ];
+    for (let deneme = 0; deneme < 2 && !gruplar; deneme++) {
+      try {
+        const text = await sohbetTamamla(model, mesajlar);
+        gruplar = gruplariDogrula(jsonCikar<{ asamalar?: unknown }>(text).asamalar, konular.length);
+        if (!gruplar) {
+          mesajlar.push(
+            {
+              role: "user" as const,
+              content: `Önceki yanıtın:\n${text.slice(0, 4000)}\n\nBu yanıt geçersiz: tam ${ASAMA_SAYISI} aşama olmalı, ilk aşama 1. konudan başlamalı, aşamalar boşluksuz ve çakışmasız ardışık olmalı ve son aşama ${konular.length}. konuda bitmeli. Yalnızca düzeltilmiş JSON'u döndür.`,
+            },
+          );
+        }
+      } catch (hata) {
+        console.error("[plan] Aşama gruplaması başarısız:", hata instanceof Error ? hata.message : hata);
+      }
+    }
+  }
+  if (!gruplar) gruplar = konular.length > ASAMA_SAYISI ? konuSayisinaGoreGrupla(konular) : konular.map((k, i) => ({ baslik: k.baslik, ilk: i, son: i }));
+
+  return gruplar.map((g, i) => {
+    const icerik = konular.slice(g.ilk, g.son + 1);
+    return {
+      id: `a${i + 1}-${icerik[0].sayfaBaslangic}`,
+      baslik: g.baslik,
+      sayfaBaslangic: icerik[0].sayfaBaslangic,
+      sayfaBitis: icerik[icerik.length - 1].sayfaBitis,
+      altKonular: icerik.map((k) => (k.altKonular.length ? `${k.baslik}: ${k.altKonular.join("; ")}` : k.baslik)),
+      tamamlandi: false,
+    };
+  });
+}
+
 export async function POST(req: Request) {
   let govde: { sayfalar?: GelenSayfa[]; model?: string; ders?: string };
   try {
@@ -129,11 +214,12 @@ export async function POST(req: Request) {
       cikti.forEach((c, j) => (sonuclar[i + j] = c));
     }
 
-    const uniteler = normallestir(
+    const konular = normallestir(
       sonuclar.flat(),
       sayfalar[0].sayfaNo,
       sayfalar[sayfalar.length - 1].sayfaNo,
     );
+    const uniteler = konular.length ? await altiAsamayaBol(model, konular, ders) : [];
 
     if (uniteler.length === 0) {
       return Response.json(

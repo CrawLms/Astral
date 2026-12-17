@@ -202,12 +202,23 @@ export default function DersUygulamasi() {
       const ortak = { ogretmenModu, seviye, ders: yeniKonu.ders, baslik: yeniKonu.baslik, altKonular, metin };
       const gecerli = () => nesil === anlatimNesliRef.current;
       try {
-        const planYaniti = await fetch("/api/tahta", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "ders_plani", ...ortak }),
-        });
-        const planVeri = await apiYanitiOku<DersPlaniYaniti>(planYaniti, "Ders planı");
+        // Her deneme sunucuda tam süreyle yeni bir istektir; geçici hata/zaman aşımında ders hemen düşmesin.
+        let planVeri: DersPlaniYaniti = { hata: "Ders planı alınamadı." };
+        for (let deneme = 0; deneme < 3; deneme++) {
+          try {
+            const planYaniti = await fetch("/api/tahta", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ mode: "ders_plani", ...ortak }),
+            });
+            planVeri = await apiYanitiOku<DersPlaniYaniti>(planYaniti, "Ders planı");
+          } catch (hata) {
+            planVeri = { hata: baglantiHatasi(hata, "Ders planı") };
+          }
+          if (!gecerli()) return;
+          if (!("hata" in planVeri) || /OMNIAI_API_KEY|bölgede|kota|erişim izni/i.test(planVeri.hata)) break;
+          setYukleniyor(`Ders planı yeniden deneniyor (${deneme + 2}/3)…`);
+        }
         if (!gecerli()) return;
         if ("hata" in planVeri) return setHata(planVeri.hata);
         const plan = planVeri.plan;
