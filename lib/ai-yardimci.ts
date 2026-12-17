@@ -85,7 +85,12 @@ export async function apiIstegi(yol: string, secenekler: RequestInit = {}, zaman
     );
   }
   if (!yanit.ok) {
-    if (yanit.status === 403 && /unavailable in your region/i.test(await hataMesajiOku(yanit))) {
+    const neden = await hataMesajiOku(yanit);
+    if (yanit.status === 400) {
+      const alan = neden.match(/\b(model|instructions|input|store|stream|image_url|quota|credit|balance|subscription|unsupported|not found|invalid|not available)\b/gi);
+      throw new AiHatasi(`OmniAI HTTP 400: İstek reddedildi (${alan?.slice(0, 5).join(", ") || "geçersiz istek"}).`, 400);
+    }
+    if (yanit.status === 403 && /unavailable in your region/i.test(neden)) {
       throw new AiHatasi("OmniAI bu sunucunun bulunduğu bölgede hizmet vermiyor.", 403);
     }
     throw new AiHatasi(`OmniAI HTTP ${yanit.status}`, yanit.status);
@@ -117,19 +122,20 @@ async function akisiOku(yanit: Response, zamanAsimi = ZAMAN_ASIMI_MS): Promise<{
   const satirIsle = (satir: string) => {
     const veri = satir.replace(/^data:\s*/, "").trim();
     if (!satir.startsWith("data:") || !veri || veri === "[DONE]") return;
-    let parca: { error?: { message?: string } | string; choices?: { delta?: { content?: string }; finish_reason?: string }[] };
+    let parca: { type?: string; delta?: string; error?: unknown; response?: { incomplete_details?: { reason?: string } } };
     try {
       parca = JSON.parse(veri);
     } catch {
       return;
     }
-    if (parca.error) {
-      const m = typeof parca.error === "string" ? parca.error : (parca.error.message ?? JSON.stringify(parca.error));
-      throw new AiHatasi(m, /timed? ?out/i.test(m) ? 504 : 502);
+    if (parca.error || parca.type === "error" || parca.type === "response.failed") {
+      throw new AiHatasi("OmniAI yanıtı tamamlayamadı.", 502);
     }
-    const secim = parca.choices?.[0];
-    if (typeof secim?.delta?.content === "string") icerik += secim.delta.content;
-    if (secim?.finish_reason) bitis = secim.finish_reason;
+    if (parca.type === "response.output_text.delta" && typeof parca.delta === "string") icerik += parca.delta;
+    if (parca.type === "response.incomplete") {
+      if (parca.response?.incomplete_details?.reason !== "max_output_tokens") throw new AiHatasi("Eksik OmniAI yanıtı.", 502);
+      bitis = "length";
+    }
   };
   try {
     for (;;) {
@@ -173,12 +179,22 @@ async function tekIstek(
   zamanAsimi: number,
 ): Promise<string> {
   const yanit = await apiIstegi(
-    "/chat/completions",
+    "/responses",
     {
       method: "POST",
       body: JSON.stringify({
         model,
-        messages: butceliMesajlar(messages, dusunmeSiniri),
+        instructions: butceliMesajlar(messages, dusunmeSiniri)
+          .filter(m => m.role === "system")
+          .map(m => typeof m.content === "string" ? m.content : m.content.map(p => p.type === "text" ? p.text : "").join("\n"))
+          .join("\n"),
+        input: messages.filter(m => m.role !== "system").map(({ role, content }) => ({
+          role,
+          content: typeof content === "string" ? content : content.map(p => p.type === "text"
+            ? { type: role === "assistant" ? "output_text" : "input_text", text: p.text }
+            : { type: "input_image", image_url: p.image_url.url }),
+        })),
+        store: false,
         stream: true,
       }),
     },
