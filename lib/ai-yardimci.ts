@@ -122,14 +122,22 @@ async function akisiOku(yanit: Response, zamanAsimi = ZAMAN_ASIMI_MS): Promise<{
   const satirIsle = (satir: string) => {
     const veri = satir.replace(/^data:\s*/, "").trim();
     if (!satir.startsWith("data:") || !veri || veri === "[DONE]") return;
-    let parca: { type?: string; delta?: string; error?: unknown; response?: { incomplete_details?: { reason?: string } } };
+    let parca: {
+      type?: string;
+      delta?: string;
+      message?: string;
+      error?: { message?: string } | string;
+      response?: { incomplete_details?: { reason?: string }; error?: { message?: string } };
+    };
     try {
       parca = JSON.parse(veri);
     } catch {
       return;
     }
     if (parca.error || parca.type === "error" || parca.type === "response.failed") {
-      throw new AiHatasi("OmniAI yanıtı tamamlayamadı.", 502);
+      const ayrinti =
+        (typeof parca.error === "string" ? parca.error : parca.error?.message) ?? parca.response?.error?.message ?? parca.message;
+      throw new AiHatasi(`OmniAI yanıtı tamamlayamadı${ayrinti ? ` (${String(ayrinti).slice(0, 200)})` : ""}.`, 502);
     }
     if (parca.type === "response.output_text.delta" && typeof parca.delta === "string") icerik += parca.delta;
     if (parca.type === "response.incomplete") {
