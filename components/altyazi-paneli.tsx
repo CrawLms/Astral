@@ -42,7 +42,7 @@ export function AltyaziPaneli({ sahne, sahneSira, sahneSayisi, aktifVurus, ilerl
   return (
     <aside
       aria-label="Altyazı"
-      className="flex h-full min-h-0 w-full shrink-0 flex-col border-border bg-card text-card-foreground md:w-72 md:border-r lg:w-80"
+      className="flex h-full min-h-0 w-full shrink-0 flex-col border-border bg-card text-card-foreground md:w-52 md:border-r lg:w-72 xl:w-80"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
         <Captions className="size-4 text-primary" aria-hidden />

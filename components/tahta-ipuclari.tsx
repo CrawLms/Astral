@@ -15,10 +15,10 @@ export function BosTahtaIpucu({ kitapVar }: { kitapVar: boolean }) {
         { ikon: PencilLine, metin: "Tahtada canlı anlatımı izle ve soru sor" },
       ];
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[38%] z-[1] flex justify-center px-4" aria-hidden="true">
-      <div className="flex w-full max-w-2xl flex-col items-center gap-4 text-center">
+    <div className="pointer-events-none absolute inset-x-0 top-[22%] z-[1] lg:top-[38%] flex justify-center px-4" aria-hidden="true">
+      <div className="@container flex w-full max-w-2xl flex-col items-center gap-4 text-center">
         <p className="text-balance text-lg font-semibold text-foreground/80">Tahta hazır</p>
-        <ol className="grid w-full gap-3 text-sm text-muted-foreground sm:grid-cols-3">
+        <ol className="grid w-full max-w-xs gap-3 text-sm text-muted-foreground @xl:max-w-none @xl:grid-cols-3">
           {adimlar.map(({ ikon: Ikon, metin }, i) => (
             <li key={metin} className="flex items-center gap-2 rounded-lg border border-border/70 bg-background/80 px-3 py-2">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
