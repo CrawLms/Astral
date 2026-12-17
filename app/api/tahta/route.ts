@@ -59,6 +59,7 @@ import { ASAMALAR, MAKS_SAHNE, gorselKimlikleriniAyir, type AsamaNo, type SahneP
 import { YEDEK_SEMA_GORSEL } from "@/lib/sahne-cesitlilik";
 
 export const maxDuration = 300;
+export const preferredRegion = "hkg1";
 
 const SEVIYE_ACIKLAMA: Record<Seviye, string> = {
   ilkokul: "İlkokul öğrencisi: çok basit kelimeler, somut günlük örnekler, kısa cümleler.",

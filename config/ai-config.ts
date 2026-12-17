@@ -2,9 +2,8 @@ import "server-only";
 
 export const AI_AYARLARI = {
   baseUrl: "https://sub.omniai.cc/v1",
-  // Önce gpt-6.3-astra denenir; model yoksa/erişilemezse sırayla yedek modellere geçilir.
-  varsayilanModel: "gpt-6.3-astra",
-  yedekModeller: ["gpt-6.1-sol"],
+  varsayilanModel: "gpt-6.1-sol",
+  yedekModeller: [] as readonly string[],
   // FLUX.2 [klein] 9B: Workers AI'daki en iyi istem takibi ve çizim kalitesi; çok parçalı (multipart) istek ister.
   gorselModel: "@cf/black-forest-labs/flux-2-klein-9b",
   yedekGorselModel: "@cf/black-forest-labs/flux-1-schnell",

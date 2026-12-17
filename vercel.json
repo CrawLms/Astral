@@ -1,10 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
-  "functions": {
-    "app/api/plan/route.ts": { "regions": ["hkg1"] },
-    "app/api/resim/route.ts": { "regions": ["hkg1"] },
-    "app/api/tahta/route.ts": { "regions": ["hkg1"] },
-    "app/api/resim/hedefler/route.ts": { "regions": ["hkg1"] }
-  }
+  "regions": ["hkg1"]
 }

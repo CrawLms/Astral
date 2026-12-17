@@ -3,6 +3,7 @@ import { dersAdiTemizle } from "@/lib/dersler";
 import type { Unite } from "@/lib/types";
 
 export const maxDuration = 300;
+export const preferredRegion = "hkg1";
 
 type GelenSayfa = { sayfaNo: number; ozet: string };
 

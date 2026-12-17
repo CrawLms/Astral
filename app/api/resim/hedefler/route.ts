@@ -3,6 +3,7 @@ import { jsonCikar, sohbetTamamla } from "@/lib/ai-yardimci";
 import type { ResimHedefi } from "@/lib/types";
 
 export const maxDuration = 35;
+export const preferredRegion = "hkg1";
 
 const yuzdeMi = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100;
 
