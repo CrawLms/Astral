@@ -62,7 +62,8 @@ export default function DersUygulamasi() {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const katmanRef = useRef<SVGSVGElement | null>(null);
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
-  useSabitTahta(api);
+  const aktifSiraRef = useRef(0);
+  useSabitTahta(api, aktifSiraRef);
   const [seviye, setSeviye] = useState<Seviye>("lise");
   const [gorevSonuc, setGorevSonuc] = useState<{ dogru: boolean; metin: string } | null>(null);
   const [hazir, setHazir] = useState(false);
@@ -95,6 +96,7 @@ export default function DersUygulamasi() {
 
   const oynatici = useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne: sahneDegisti, onVurus: vurusYoksay });
   const aktifSahne = oynatici.aktif >= 0 ? oynatici.sahneler[oynatici.aktif] : null;
+  aktifSiraRef.current = oynatici.aktif;
   const yukleRef = useRef(oynatici.yukle);
   useEffect(() => {
     yukleRef.current = oynatici.yukle;
