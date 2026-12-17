@@ -126,10 +126,12 @@ export default function DersUygulamasi() {
         oku<string>(ANAHTARLAR.ogretmenSesi, VARSAYILAN_SES),
       ]);
       if (iptal) return;
-      setUniteler(u);
-      setAktifUniteId(a);
-      setSayfalar(s);
-      setKitapAdi(k);
+      // Eski sürümler kitabı sayfa aralıklarına göre onlarca üniteye bölüyordu; bu planlar 6 aşamalı yapıya uymaz, kitap yeniden yüklenmeli.
+      const planGuncel = u.length <= 6 && u.every((x) => x.id.startsWith("a"));
+      setUniteler(planGuncel ? u : []);
+      setAktifUniteId(planGuncel ? a : null);
+      setSayfalar(planGuncel ? s : []);
+      setKitapAdi(planGuncel ? k : null);
       setSesAcik(ses);
       setHiz(h);
       setOgretmenSesi(ogretmenSesiSec(os));
