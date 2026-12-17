@@ -1,5 +1,5 @@
 import { AI_AYARLARI } from "@/config/ai-config";
-import { apiIstegi } from "@/lib/ai-yardimci";
+import { AiHatasi } from "@/lib/ai-yardimci";
 
 export const maxDuration = 120;
 
@@ -49,13 +49,23 @@ function base64DataUrl(b64: string, mime?: string) {
 
 async function resimUret(tarif: string): Promise<Sonuc> {
   const model = AI_AYARLARI.gorselModel;
-  const yanit = await apiIstegi("/images/generations", {
+  const hesap = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  if (!hesap || !/^[a-f0-9]{32}$/i.test(hesap) || !token) {
+    throw new Error("Workers AI yapılandırması eksik.");
+  }
+  const yanit = await fetch(`https://api.cloudflare.com/client/v4/accounts/${hesap}/ai/run/${model}`, {
     method: "POST",
     cache: "no-store",
-    body: JSON.stringify({ model, prompt: istemOlustur(tarif), size: "1536x1024", response_format: "b64_json" }),
-  }, ISTEK_ZAMAN_ASIMI_MS);
+    redirect: "error",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(ISTEK_ZAMAN_ASIMI_MS),
+    body: JSON.stringify({ prompt: istemOlustur(tarif), steps: 4 }),
+  });
+  if (yanit.status === 429) throw new AiHatasi("Cloudflare görsel kotası veya istek sınırı aşıldı.", 429);
+  if (!yanit.ok) throw new Error(`Workers AI HTTP ${yanit.status}`);
   const veri = await yanit.json();
-  const resim = veri?.data?.[0]?.b64_json;
+  const resim = veri?.success && veri.result?.image;
   if (typeof resim !== "string" || !resim) throw new Error("Yanıtta görsel yok");
   if (Buffer.byteLength(resim, "base64") > MAKS_RESIM_BAYT) throw new Error("Görsel çok büyük");
   return { dataURL: base64DataUrl(resim), model };
@@ -79,7 +89,8 @@ export async function POST(req: Request) {
     onbellegeYaz(tarif, sonuc);
     return Response.json(sonuc, { headers: { "Cache-Control": "no-store" } });
   } catch (hata) {
-    console.error("[resim] Noxery görsel üretim hatası:", hata instanceof Error ? hata.message : hata);
+    if (hata instanceof AiHatasi) return Response.json({ hata: hata.message }, { status: hata.status });
+    console.error("[resim] Workers AI hatası:", hata instanceof Error ? hata.message : hata);
     return Response.json({ hata: "İllüstrasyon şu anda üretilemedi." }, { status: 502 });
   }
 }

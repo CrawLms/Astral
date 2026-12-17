@@ -1,4 +1,4 @@
-import { hataYaniti, jsonCikar, modelSec, sohbetTamamla } from "@/lib/ai-yardimci";
+import { hataYaniti, jsonCikar, VARSAYILAN_MODEL, sohbetTamamla } from "@/lib/ai-yardimci";
 import { dersAdiTemizle } from "@/lib/dersler";
 import type { Unite } from "@/lib/types";
 
@@ -114,7 +114,7 @@ export async function POST(req: Request) {
     return Response.json({ hata: "Planlanacak sayfa metni bulunamadı." }, { status: 400 });
   }
 
-  const model = modelSec(govde.model);
+  const model = VARSAYILAN_MODEL;
   const ders = dersAdiTemizle(govde.ders);
   const parcalar = chunklaraBol(sayfalar);
 

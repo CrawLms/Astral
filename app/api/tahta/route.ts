@@ -1,4 +1,4 @@
-import { AiHatasi, ISTEK_BUTCESI_MS, hataYaniti, jsonCikar, modelSec, sohbetTamamla, type SohbetMesaji } from "@/lib/ai-yardimci";
+import { AiHatasi, ISTEK_BUTCESI_MS, hataYaniti, jsonCikar, VARSAYILAN_MODEL, sohbetTamamla, type SohbetMesaji } from "@/lib/ai-yardimci";
 import { duzYaziyaCevir, latexKacisOnar } from "@/lib/metin-temizle";
 import { dersNotu } from "@/lib/ders-rehberi";
 import { dersAdiTemizle } from "@/lib/dersler";
@@ -1696,7 +1696,7 @@ async function tahtaIstegi(req: Request): Promise<Response> {
     return Response.json({ hata: "Geçersiz istek gövdesi." }, { status: 400 });
   }
 
-  const model = modelSec(govde.model);
+  const model = VARSAYILAN_MODEL;
 
   try {
     if (govde.mode === "anlat") {

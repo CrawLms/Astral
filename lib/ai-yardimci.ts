@@ -6,15 +6,6 @@ const ZAMAN_ASIMI_MS: number = AI_AYARLARI.compat.zamanAsimiMs;
 export const ISTEK_BUTCESI_MS: number = AI_AYARLARI.compat.istekButcesiMs;
 export const MODEL_LISTESI_ZAMAN_ASIMI_MS: number = AI_AYARLARI.compat.modelListesiZamanAsimiMs;
 
-const MODEL_DESENI = /^[a-z0-9][\w.:/-]{0,127}$/i;
-
-export function modelSec(istenen?: unknown): string {
-  if (typeof istenen === "string" && MODEL_DESENI.test(istenen.trim())) {
-    return istenen.trim();
-  }
-  return VARSAYILAN_MODEL;
-}
-
 export class AiHatasi extends Error {
   constructor(
     message: string,
@@ -49,11 +40,11 @@ function envDogrula(ad: string, deger: string) {
 
 export function apiAyarlari() {
   const baseUrl = AI_AYARLARI.baseUrl.trim();
-  const apiKey = (process.env.OPENAI_COMPAT_API_KEY ?? "").trim();
-  envDogrula("OPENAI_COMPAT_API_KEY", apiKey);
+  const apiKey = (process.env.OMNIAI_API_KEY ?? "").trim();
+  envDogrula("OMNIAI_API_KEY", apiKey);
   envDogrula("baseUrl", baseUrl);
   if (!/^https?:\/\/[^\s/]+/i.test(baseUrl)) {
-    throw new AiHatasi("config/ai-config.ts içindeki baseUrl geçerli bir http(s) adresi değil (ör. https://api.noxery.net/v1).", 400);
+    throw new AiHatasi("config/ai-config.ts içindeki baseUrl geçerli bir http(s) adresi değil (ör. https://sub.omniai.cc/v1).", 400);
   }
   return { baseUrl: baseUrl.replace(/\/+$/, ""), apiKey };
 }
@@ -94,7 +85,15 @@ export async function apiIstegi(yol: string, secenekler: RequestInit = {}, zaman
     );
   }
   if (!yanit.ok) {
-    throw new AiHatasi(`HTTP ${yanit.status}: ${await hataMesajiOku(yanit)}`, yanit.status);
+    const neden = await hataMesajiOku(yanit);
+    if (yanit.status === 400) {
+      const alan = neden.match(/\b(model|instructions|input|store|stream|image_url|quota|credit|balance|subscription|unsupported|not found|invalid|not available)\b/gi);
+      throw new AiHatasi(`OmniAI HTTP 400: İstek reddedildi (${alan?.slice(0, 5).join(", ") || "geçersiz istek"}).`, 400);
+    }
+    if (yanit.status === 403 && /unavailable in your region/i.test(neden)) {
+      throw new AiHatasi("OmniAI bu sunucunun bulunduğu bölgede hizmet vermiyor.", 403);
+    }
+    throw new AiHatasi(`OmniAI HTTP ${yanit.status}`, yanit.status);
   }
   return yanit;
 }
@@ -123,19 +122,20 @@ async function akisiOku(yanit: Response, zamanAsimi = ZAMAN_ASIMI_MS): Promise<{
   const satirIsle = (satir: string) => {
     const veri = satir.replace(/^data:\s*/, "").trim();
     if (!satir.startsWith("data:") || !veri || veri === "[DONE]") return;
-    let parca: { error?: { message?: string } | string; choices?: { delta?: { content?: string }; finish_reason?: string }[] };
+    let parca: { type?: string; delta?: string; error?: unknown; response?: { incomplete_details?: { reason?: string } } };
     try {
       parca = JSON.parse(veri);
     } catch {
       return;
     }
-    if (parca.error) {
-      const m = typeof parca.error === "string" ? parca.error : (parca.error.message ?? JSON.stringify(parca.error));
-      throw new AiHatasi(m, /timed? ?out/i.test(m) ? 504 : 502);
+    if (parca.error || parca.type === "error" || parca.type === "response.failed") {
+      throw new AiHatasi("OmniAI yanıtı tamamlayamadı.", 502);
     }
-    const secim = parca.choices?.[0];
-    if (typeof secim?.delta?.content === "string") icerik += secim.delta.content;
-    if (secim?.finish_reason) bitis = secim.finish_reason;
+    if (parca.type === "response.output_text.delta" && typeof parca.delta === "string") icerik += parca.delta;
+    if (parca.type === "response.incomplete") {
+      if (parca.response?.incomplete_details?.reason !== "max_output_tokens") throw new AiHatasi("Eksik OmniAI yanıtı.", 502);
+      bitis = "length";
+    }
   };
   try {
     for (;;) {
@@ -175,20 +175,27 @@ function butceliMesajlar(messages: SohbetMesaji[], sinir: number): SohbetMesaji[
 async function tekIstek(
   model: string,
   messages: SohbetMesaji[],
-  reasoningEffort: string,
   dusunmeSiniri: number,
   zamanAsimi: number,
 ): Promise<string> {
   const yanit = await apiIstegi(
-    "/chat/completions",
+    "/responses",
     {
       method: "POST",
       body: JSON.stringify({
         model,
-        messages: butceliMesajlar(messages, dusunmeSiniri),
+        instructions: butceliMesajlar(messages, dusunmeSiniri)
+          .filter(m => m.role === "system")
+          .map(m => typeof m.content === "string" ? m.content : m.content.map(p => p.type === "text" ? p.text : "").join("\n"))
+          .join("\n"),
+        input: messages.filter(m => m.role !== "system").map(({ role, content }) => ({
+          role,
+          content: typeof content === "string" ? content : content.map(p => p.type === "text"
+            ? { type: role === "assistant" ? "output_text" : "input_text", text: p.text }
+            : { type: "input_image", image_url: p.image_url.url }),
+        })),
+        store: false,
         stream: true,
-        max_tokens: AI_AYARLARI.compat.maxTokens,
-        reasoning_effort: reasoningEffort,
       }),
     },
     zamanAsimi,
@@ -222,7 +229,6 @@ export async function sohbetTamamla(
   messages: SohbetMesaji[],
   sonTarih = Date.now() + ISTEK_BUTCESI_MS,
 ): Promise<string> {
-  const efor: string = AI_AYARLARI.reasoningEffort;
   const kalanButce = () => sonTarih - Date.now();
   let kademe = 0;
   let sonHata: unknown;
@@ -232,7 +238,7 @@ export async function sohbetTamamla(
     const sinir = DUSUNME_SINIRLARI[kademe];
     try {
       // Her deneme kalan bütçenin tamamını kullanabilir; tek istek zaman aşımı ayrıca sınırlıdır.
-      return await tekIstek(model, messages, efor, sinir, Math.min(ZAMAN_ASIMI_MS, kalan));
+      return await tekIstek(model, messages, sinir, Math.min(ZAMAN_ASIMI_MS, kalan));
     } catch (hata) {
       sonHata = hata;
       if (!geciciHataMi(hata) || deneme === DUSUNME_SINIRLARI.length) break;
@@ -344,8 +350,8 @@ export function hataYaniti(hata: unknown, model: string) {
   console.error("[tahta] AI hatası:", kod, mesaj);
 
   let ipucu = "";
-  if (kod === 401) ipucu = " OPENAI_COMPAT_API_KEY ortam değişkenini kontrol edin.";
-  else if (kod === 403) ipucu = ` "${model}" modeline erişim izniniz olmayabilir.`;
+  if (kod === 401) ipucu = " OMNIAI_API_KEY ortam değişkenini kontrol edin.";
+  else if (kod === 403 && !mesaj.includes("bölgede")) ipucu = ` "${model}" modeline erişim izniniz olmayabilir.`;
   else if (kod === 404) ipucu = ` "${model}" modeli bulunamamış olabilir; config/ai-config.ts içindeki varsayilanModel değerini kontrol edin.`;
   else if (kod === 429) ipucu = " İstek sınırı/kota aşıldı, biraz bekleyip tekrar deneyin.";
 
