@@ -1,3 +1,4 @@
+import { generateImage } from "ai";
 import { AI_AYARLARI } from "@/config/ai-config";
 import { AiHatasi } from "@/lib/ai-yardimci";
 
@@ -68,15 +69,56 @@ function istekGovdesi(model: string, istem: string): { body: BodyInit; headers: 
   return { body: JSON.stringify({ prompt: istem, steps: 4 }), headers: { "Content-Type": "application/json" } };
 }
 
-async function resimUret(tarif: string): Promise<Sonuc> {
-  try {
-    return await modelleUret(AI_AYARLARI.gorselModel, tarif);
-  } catch (hata) {
-    if (hata instanceof AiHatasi) throw hata;
-    console.error("[resim] Birincil model başarısız, yedeğe geçiliyor:", hata instanceof Error ? hata.message : hata);
-    return modelleUret(AI_AYARLARI.yedekGorselModel, tarif);
-  }
+// Cloudflare ücretsiz katmanı günlük kotayla (neuron) sınırlı; kota bitince her iki Workers AI modeli de 429 döner.
+// Bu durumda ve diğer tüm hatalarda resim, kotadan bağımsız AI Gateway görsel modeliyle üretilir.
+const GATEWAY_GORSEL_MODELI = "bfl/flux-2-klein-4b";
+
+async function gatewayUret(tarif: string): Promise<Sonuc> {
+  const { image } = await generateImage({
+    model: GATEWAY_GORSEL_MODELI,
+    prompt: istemOlustur(tarif),
+    size: "1024x768",
+    abortSignal: AbortSignal.timeout(ISTEK_ZAMAN_ASIMI_MS),
+  });
+  if (Buffer.byteLength(image.base64, "base64") > MAKS_RESIM_BAYT) throw new Error("Görsel çok büyük");
+  return { dataURL: base64DataUrl(image.base64, image.mediaType), model: GATEWAY_GORSEL_MODELI };
 }
+
+async function resimUret(tarif: string): Promise<Sonuc> {
+  const kotaDoldu = Date.now() < cloudflareKotaBitisi;
+  const sirasi: (() => Promise<Sonuc>)[] = kotaDoldu
+    ? [() => gatewayUret(tarif)]
+    : [
+        () => modelleUret(AI_AYARLARI.gorselModel, tarif),
+        () => modelleUret(AI_AYARLARI.yedekGorselModel, tarif),
+        () => gatewayUret(tarif),
+      ];
+  let sonHata: unknown;
+  for (const dene of sirasi) {
+    try {
+      return await dene();
+    } catch (hata) {
+      sonHata = hata;
+      if (hata instanceof AiHatasi && hata.status === 429) {
+        // Günlük kota dolduysa aynı hesaptaki diğer Workers AI modelini denemek boşuna; bir süre doğrudan Gateway kullanılır.
+        cloudflareKotaBitisi = Date.now() + 10 * 60_000;
+        if (sirasi.length > 1) {
+          sirasi.splice(0, sirasi.length, () => gatewayUret(tarif));
+          try {
+            return await sirasi[0]();
+          } catch (gatewayHata) {
+            sonHata = gatewayHata;
+          }
+        }
+        break;
+      }
+      console.error("[resim] Üretim denemesi başarısız:", hata instanceof Error ? hata.message : hata);
+    }
+  }
+  throw sonHata;
+}
+
+let cloudflareKotaBitisi = 0;
 
 async function modelleUret(model: string, tarif: string): Promise<Sonuc> {
   const { hesap, token } = cloudflareAyarlari();
@@ -116,8 +158,13 @@ export async function POST(req: Request) {
     onbellegeYaz(tarif, sonuc);
     return Response.json(sonuc, { headers: { "Cache-Control": "no-store" } });
   } catch (hata) {
-    if (hata instanceof AiHatasi) return Response.json({ hata: hata.message }, { status: hata.status });
-    console.error("[resim] Workers AI hatası:", hata instanceof Error ? hata.message : hata);
+    console.error("[resim] Görsel üretimi başarısız:", hata instanceof Error ? hata.message : hata);
+    if (Date.now() < cloudflareKotaBitisi) {
+      return Response.json(
+        { hata: "Görsel kotası doldu: Cloudflare günlük ücretsiz limiti bitti ve AI Gateway kredisi tanımlı değil." },
+        { status: 429 },
+      );
+    }
     return Response.json({ hata: "İllüstrasyon şu anda üretilemedi." }, { status: 502 });
   }
 }
