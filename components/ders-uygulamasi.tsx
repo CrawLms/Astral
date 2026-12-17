@@ -24,6 +24,7 @@ import type { Tema } from "./beyaz-tahta";
 import {
   sahneGecerliMi,
   sahneMetni,
+  MAKS_SAHNE,
   type DersPlaniYaniti,
   type SahneYaniti,
   type OgretmenModu,
@@ -204,35 +205,36 @@ export default function DersUygulamasi() {
       const ortak = { ogretmenModu, seviye, ders: yeniKonu.ders, baslik: yeniKonu.baslik, altKonular, metin };
       const gecerli = () => nesil === anlatimNesliRef.current;
       try {
-        // Her deneme sunucuda tam süreyle yeni bir istektir; geçici hata/zaman aşımında ders hemen düşmesin.
-        let planVeri: DersPlaniYaniti = { hata: "Ders planı alınamadı." };
-        for (let deneme = 0; deneme < 3; deneme++) {
-          try {
-            const planYaniti = await fetch("/api/tahta", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ mode: "ders_plani", ...ortak }),
-            });
-            planVeri = await apiYanitiOku<DersPlaniYaniti>(planYaniti, "Ders planı");
-          } catch (hata) {
-            planVeri = { hata: baglantiHatasi(hata, "Ders planı") };
-          }
-          if (!gecerli()) return;
-          if (!("hata" in planVeri) || /OMNIAI_API_KEY|bölgede|kota|erişim izni/i.test(planVeri.hata)) break;
-          setYukleniyor(`Ders planı yeniden deneniyor (${deneme + 2}/3)…`);
-        }
-        if (!gecerli()) return;
-        if ("hata" in planVeri) return setHata(planVeri.hata);
-        const plan = planVeri.plan;
-        setYukleniyor(`6 aşamalı ders planı hazır: ${plan.length} sahne. İlk sahne çiziliyor…`);
+        type Plan = Extract<DersPlaniYaniti, { plan: unknown }>["plan"];
 
-        const sahneIste = async (sira: number): Promise<Sahne | null> => {
+        // Tüm dersin planını tek istekte istemek sağlayıcıda yarıda kesiliyordu; plan aşama aşama alınır.
+        // Her deneme sunucuda tam süreyle yeni bir istektir; geçici hata/zaman aşımında ders hemen düşmesin.
+        const asamaPlaniIste = async (asama: number, oncekiPlan: Plan): Promise<DersPlaniYaniti> => {
+          let veri: DersPlaniYaniti = { hata: `${asama}. aşamanın planı alınamadı.` };
+          for (let deneme = 0; deneme < 3; deneme++) {
+            try {
+              const yanit = await fetch("/api/tahta", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ mode: "ders_plani", ...ortak, asama, oncekiPlan }),
+              });
+              veri = await apiYanitiOku<DersPlaniYaniti>(yanit, "Ders planı");
+            } catch (hata) {
+              veri = { hata: baglantiHatasi(hata, "Ders planı") };
+            }
+            if (!gecerli()) return veri;
+            if (!("hata" in veri) || /OMNIAI_API_KEY|bölgede|kota|erişim izni/i.test(veri.hata)) break;
+          }
+          return veri;
+        };
+
+        const sahneIste = async (plan: Plan, sira: number, planDevamEdiyor: boolean): Promise<Sahne | null> => {
           for (let deneme = 0; deneme < 2; deneme++) {
             try {
               const yanit = await fetch("/api/tahta", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ mode: "sahne", ...ortak, plan, sira }),
+                body: JSON.stringify({ mode: "sahne", ...ortak, plan, sira, planDevamEdiyor }),
               });
               const veri = await apiYanitiOku<SahneYaniti>(yanit, "Sahne");
               if ("sahne" in veri) return veri.sahne;
@@ -244,37 +246,61 @@ export default function DersUygulamasi() {
           return null;
         };
 
-        // Sahneler sırayla oynatılır ama üretim 3 sahne önden gider; böylece öğrenci beklemeden ilerler.
-        const bekleyenler = new Map<number, Promise<Sahne | null>>();
-        const baslat = (sira: number) => {
-          if (sira < plan.length && !bekleyenler.has(sira)) bekleyenler.set(sira, sahneIste(sira));
-        };
-        for (let i = 0; i < 3; i++) baslat(i);
-
+        const plan: Plan = [];
         const uretilen: Sahne[] = [];
         let atlanan = 0;
-        for (let sira = 0; sira < plan.length; sira++) {
-          baslat(sira + 3);
-          const sahne = await bekleyenler.get(sira)!;
-          bekleyenler.delete(sira);
+        let planHatasi: string | null = null;
+        setYukleniyor(`"${yeniKonu.baslik}": 1. aşamanın planı hazırlanıyor…`);
+        let sonrakiPlan: Promise<DersPlaniYaniti> | null = asamaPlaniIste(1, []);
+
+        for (let asama = 1; asama <= 6 && sonrakiPlan && plan.length < MAKS_SAHNE; asama++) {
+          const veri: DersPlaniYaniti = await sonrakiPlan;
+          sonrakiPlan = null;
           if (!gecerli()) return;
-          if (!sahne) {
-            atlanan++;
-            continue;
+          if ("hata" in veri) {
+            planHatasi = veri.hata;
+            break;
           }
-          resimleriOnYukle([sahne]);
-          uretilen.push(sahne);
-          if (uretilen.length === 1) {
-            setKonu(yeniKonu);
-            setKonuMetni(metin);
-            setYukleniyor(null);
-            oynatici.dahaGeliyor(true);
-            oynatici.yukle([sahne]);
-          } else {
-            oynatici.sahneEkle(sahne);
+          const ilk = plan.length;
+          plan.push(...veri.plan.slice(0, MAKS_SAHNE - plan.length));
+          const son = plan.length;
+          const anlik = [...plan];
+          const devam = asama < 6 && plan.length < MAKS_SAHNE;
+          // Bu aşama oynarken sonraki aşamanın planı arka planda hazırlanır.
+          if (devam) sonrakiPlan = asamaPlaniIste(asama + 1, anlik);
+          if (!uretilen.length) setYukleniyor(`1. aşama planı hazır (${son - ilk} sahne). İlk sahne çiziliyor…`);
+
+          // Sahneler sırayla oynatılır; üretim 2 sahne önden gider ki öğrenci beklemesin.
+          const bekleyenler = new Map<number, Promise<Sahne | null>>();
+          const baslat = (sira: number) => {
+            if (sira < son && !bekleyenler.has(sira)) bekleyenler.set(sira, sahneIste(anlik, sira, devam));
+          };
+          for (let i = ilk; i < ilk + 2; i++) baslat(i);
+          for (let sira = ilk; sira < son; sira++) {
+            baslat(sira + 2);
+            const sahne = await bekleyenler.get(sira)!;
+            bekleyenler.delete(sira);
+            if (!gecerli()) return;
+            if (!sahne) {
+              atlanan++;
+              continue;
+            }
+            resimleriOnYukle([sahne]);
+            uretilen.push(sahne);
+            if (uretilen.length === 1) {
+              setKonu(yeniKonu);
+              setKonuMetni(metin);
+              setYukleniyor(null);
+              oynatici.dahaGeliyor(true);
+              oynatici.yukle([sahne]);
+            } else {
+              oynatici.sahneEkle(sahne);
+            }
           }
         }
         oynatici.dahaGeliyor(false);
+        if (planHatasi && !uretilen.length) return setHata(planHatasi);
+        if (planHatasi) setHata(`Ders bir sonraki aşamada durdu: ${planHatasi}`);
         if (!uretilen.length) return setHata("Bu ünite için sahne üretilemedi. Tekrar deneyin.");
         if (atlanan) setHata(`${atlanan} sahne üretilemediği için atlandı; ders kalan sahnelerle sürüyor.`);
         const kayit: KayitliDers = { konu: yeniKonu, metin, sahneler: uretilen };

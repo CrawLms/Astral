@@ -1741,7 +1741,17 @@ type Govde =
       sonAnlatim?: string;
       miniSoru?: string | null;
     }
-  | { mode: "ders_plani"; ogretmenModu?: OgretmenModu; seviye?: Seviye; ders?: string; baslik?: string; altKonular?: string[]; metin?: string }
+  | {
+      mode: "ders_plani";
+      ogretmenModu?: OgretmenModu;
+      seviye?: Seviye;
+      ders?: string;
+      baslik?: string;
+      altKonular?: string[];
+      metin?: string;
+      asama?: number;
+      oncekiPlan?: unknown;
+    }
   | {
       mode: "sahne";
       ogretmenModu?: OgretmenModu;
@@ -1752,6 +1762,7 @@ type Govde =
       metin?: string;
       plan?: unknown;
       sira?: number;
+      planDevamEdiyor?: boolean;
     }
   | { mode: "test"; model?: string; ders?: string; baslik?: string; metin?: string }
   | { mode: "ozel_cizim"; model?: string; seviye?: Seviye; ders?: string; uniteBaslik?: string; tarif?: string };
@@ -1908,14 +1919,48 @@ async function tahtaIstegi(req: Request): Promise<Response> {
       const metin = (govde.metin ?? "").trim();
       if (!metin) return Response.json({ hata: "Anlatılacak metin boş." }, { status: 400 });
       const altKonular = (govde.altKonular ?? []).filter((k) => typeof k === "string").slice(0, 30);
+      const ustBilgi = `Ünite: ${yazi(govde.baslik, 160) ?? "Konu"}${altKonular.length ? `\nAlt konular: ${altKonular.join(", ")}` : ""}${
+        govde.ogretmenModu === "sokratik" ? "\nÖğretmen modu: Sokratik (sahneler soru ve keşif odaklı planlansın)." : ""
+      }`;
+      const istenenAsama = Math.round(Number(govde.asama));
+
+      // Tüm dersin (40 sahneye kadar) planını tek yanıtta istemek sağlayıcıda "response.failed" ile düşüyordu.
+      // Plan aşama aşama kurulur: her istek yalnızca bir aşamanın sahnelerini üretir ve önceki aşamaların planını
+      // görerek onların devamı olacak şekilde, tekrara düşmeden ve konu atlamadan ilerler.
+      if (istenenAsama >= 1 && istenenAsama <= 6) {
+        const onceki = dersPlaniniTemizle(govde.oncekiPlan).filter((p) => p.asama < istenenAsama);
+        const kalanAsama = 6 - istenenAsama;
+        const azami = Math.max(1, MAKS_SAHNE - onceki.length - kalanAsama);
+        const a = ASAMALAR[istenenAsama - 1];
+        const text = await sohbetTamamla(model, [
+          { role: "system", content: DERS_PLANI_TALIMATI + seviyeNotu(govde.seviye) + dersNotu(govde.ders) },
+          {
+            role: "user",
+            content: [
+              ustBilgi,
+              `\nBU İSTEKTE YALNIZCA ${a.no}. AŞAMANIN SAHNELERİNİ PLANLA — ${a.ad}: ${a.amac}`,
+              `- Döndürdüğün her sahnenin "asama" değeri ${a.no} olmalı.`,
+              `- Bu aşama için en az 1, en fazla ${azami} sahne kur. Sayıyı sen belirle: bu aşamanın amacına düşen içeriğin TAMAMI eksiksiz öğretildiği yerde dur.`,
+              onceki.length
+                ? `- Aşağıdaki önceki aşama sahneleri ZATEN anlatılacak. Onları tekrar etme; kaldıkları yerden devam et ve her yeni sahneyi bir öncekine mantıksal olarak bağla.\n\n--- ÖNCEKİ AŞAMALARIN PLANI (${onceki.length} sahne) ---\n${planOzetiYaz(onceki)}`
+                : "- Bu dersin ilk aşaması: öğrencinin dikkatini konuya çek ve sonraki aşamaların zeminini hazırla.",
+              kalanAsama > 0
+                ? `- Bu aşamadan sonra ${kalanAsama} aşama daha gelecek; onların konusunu bu aşamaya çekme.`
+                : "- Bu SON aşama: bütün dersi bütünleştir ve kapanışı yap.",
+              `\n--- ÜNİTE METNİ ---\n${metin.slice(0, DERS_PLANI_METIN_SINIRI)}`,
+            ].join("\n"),
+          },
+        ]);
+        const plan = dersPlaniniTemizle(jsonCikar<{ sahneler?: unknown }>(text).sahneler)
+          .slice(0, azami)
+          .map((p) => ({ ...p, asama: istenenAsama as AsamaNo }));
+        if (plan.length === 0) return Response.json({ hata: `${a.no}. aşamanın planı kurulamadı. Tekrar deneyin.` }, { status: 422 });
+        return Response.json({ plan });
+      }
+
       const text = await sohbetTamamla(model, [
         { role: "system", content: DERS_PLANI_TALIMATI + seviyeNotu(govde.seviye) + dersNotu(govde.ders) },
-        {
-          role: "user",
-          content: `Ünite: ${yazi(govde.baslik, 160) ?? "Konu"}${altKonular.length ? `\nAlt konular: ${altKonular.join(", ")}` : ""}${
-            govde.ogretmenModu === "sokratik" ? "\nÖğretmen modu: Sokratik (sahneler soru ve keşif odaklı planlansın)." : ""
-          }\n\n--- ÜNİTE METNİ ---\n${metin.slice(0, DERS_PLANI_METIN_SINIRI)}`,
-        },
+        { role: "user", content: `${ustBilgi}\n\n--- ÜNİTE METNİ ---\n${metin.slice(0, DERS_PLANI_METIN_SINIRI)}` },
       ]);
       const plan = dersPlaniniTemizle(jsonCikar<{ sahneler?: unknown }>(text).sahneler);
       if (plan.length === 0) return Response.json({ hata: "Yapay zekâ bu ünite için ders planı kuramadı. Tekrar deneyin." }, { status: 422 });
@@ -1952,8 +1997,15 @@ async function tahtaIstegi(req: Request): Promise<Response> {
             p.ornek ? `Görsel üzerinden verilecek örnek: ${p.ornek}` : "",
             p.gorselPlan ? `Görsel plan: ${p.gorselPlan}` : "",
             p.miniSoru ? `Sorulacak mini soru: ${p.miniSoru}` : "",
-            sira > 0 ? `Önceki sahne: ${plan[sira - 1].baslik}` : "Bu dersin İLK sahnesi.",
-            sira < plan.length - 1 ? `Sonraki sahne: ${plan[sira + 1].baslik}` : "Bu dersin SON sahnesi: konuyu bütünleştirerek kapat.",
+            sira > 0
+              ? `Önceki sahne (öğrenci az önce bunu öğrendi; ilk vuruşta tek cümleyle buna bağlanarak başla): "${plan[sira - 1].baslik}" — ${plan[sira - 1].ozet}`
+              : "Bu dersin İLK sahnesi.",
+            sira < plan.length - 1
+              ? `Sonraki sahne (konusuna girme; son vuruşta ona doğal bir geçiş cümlesi kur): "${plan[sira + 1].baslik}" — ${plan[sira + 1].ozet}`
+              : govde.planDevamEdiyor
+                ? "Bu aşamanın SON sahnesi; ders sonraki aşamayla devam edecek. Aşamayı toparla ve sonraki adıma merak uyandıran bir geçişle bitir."
+                : "Bu dersin SON sahnesi: konuyu bütünleştirerek kapat.",
+            "BAĞLANTI KURALI: Bu sahne dersin kopuk bir parçası değil; plandaki akışın bir halkası. Aynı ünitenin terimlerini, önceki sahnelerde kurulan örnekleri ve gösterimleri tutarlı kullan, konuyla ilgisiz örnek getirme.",
             `\n--- KİTAP METNİ ---\n${sahneMetniSec(metin, sira, plan.length)}`,
           ]
             .filter(Boolean)
