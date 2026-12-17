@@ -15,7 +15,8 @@ type HamUnite = {
 };
 
 const CHUNK_KARAKTER = 24_000;
-const ES_ZAMANLI = 3;
+// Tüm parçalar aynı anda planlanır; sırayla işlemek büyük kitaplarda rotanın süre sınırını aşıyordu.
+const ES_ZAMANLI = 12;
 
 const TALIMAT = `Sen deneyimli bir öğretmen ve müfredat planlayıcısısın.
 Sana bir ders kitabının sayfa sayfa başlık/özet bilgileri veriliyor ("[Sayfa N] ..." biçiminde).
@@ -98,6 +99,88 @@ function normallestir(hamlar: HamUnite[], minSayfa: number, maxSayfa: number): U
   }));
 }
 
+const ASAMA_SAYISI = 6;
+
+const GRUPLAMA_TALIMATI = `Sen deneyimli bir öğretmen ve müfredat planlayıcısısın.
+Sana bir ders kitabının sırayla numaralanmış konu listesi veriliyor. Görevin bu konuları kitabın sırasını bozmadan TAM OLARAK ${ASAMA_SAYISI} ARDIŞIK AŞAMAYA bölmek.
+
+Kurallar:
+- Tam olarak ${ASAMA_SAYISI} aşama olacak; ne eksik ne fazla.
+- Her aşama bir veya daha fazla ARDIŞIK konudan oluşur; her konu tam olarak bir aşamada yer alır ve hiçbir konu atlanmaz.
+- Birbirine bağlı konular (ör. bir kavram ve onun işlemleri) aynı aşamada kalsın; aşamaların iş yükü (sayfa sayısı) mümkün olduğunca dengeli olsun.
+- "baslik" aşamanın kapsadığı konuları anlatan kısa Türkçe bir başlık olsun (en fazla 8 kelime).
+- "ilk" ve "son" aşamaya giren ilk ve son konunun numarasıdır (1'den başlar).
+- YALNIZCA şu JSON'u döndür:
+{"asamalar":[{"baslik":"...","ilk":1,"son":7}]}`;
+
+type Grup = { baslik: string; ilk: number; son: number };
+
+// Konular yapay zekâ gruplaması başarısız olursa sayfa yüküne göre 6 ardışık parçaya bölünür.
+function dengeliGrupla(konular: Unite[]): Grup[] {
+  const toplam = konular.reduce((t, k) => t + (k.sayfaBitis - k.sayfaBaslangic + 1), 0);
+  const gruplar: Grup[] = [];
+  let ilk = 0;
+  let birikim = 0;
+  konular.forEach((k, i) => {
+    birikim += k.sayfaBitis - k.sayfaBaslangic + 1;
+    const kalanKonu = konular.length - 1 - i;
+    const kalanGrup = ASAMA_SAYISI - gruplar.length - 1;
+    const hedef = (toplam * (gruplar.length + 1)) / ASAMA_SAYISI;
+    if (kalanGrup > 0 && (birikim >= hedef || kalanKonu === kalanGrup)) {
+      gruplar.push({ baslik: konular[ilk].baslik, ilk, son: i });
+      ilk = i + 1;
+    }
+  });
+  if (ilk < konular.length) gruplar.push({ baslik: konular[ilk].baslik, ilk, son: konular.length - 1 });
+  return gruplar;
+}
+
+function gruplariDogrula(ham: unknown, adet: number): Grup[] | null {
+  if (!Array.isArray(ham) || ham.length !== ASAMA_SAYISI) return null;
+  const gruplar = ham.map((g) => ({
+    baslik: String(g?.baslik ?? "").trim().slice(0, 90),
+    ilk: Math.round(Number(g?.ilk)) - 1,
+    son: Math.round(Number(g?.son)) - 1,
+  }));
+  let beklenen = 0;
+  for (const g of gruplar) {
+    if (!g.baslik || g.ilk !== beklenen || g.son < g.ilk || g.son >= adet) return null;
+    beklenen = g.son + 1;
+  }
+  return beklenen === adet ? gruplar : null;
+}
+
+async function altiAsamayaBol(model: string, konular: Unite[], ders: string): Promise<Unite[]> {
+  let gruplar: Grup[] | null = null;
+  if (konular.length > ASAMA_SAYISI) {
+    try {
+      const liste = konular
+        .map((k, i) => `${i + 1}. ${k.baslik} (sayfa ${k.sayfaBaslangic}-${k.sayfaBitis})${k.altKonular.length ? ` — ${k.altKonular.join("; ")}` : ""}`)
+        .join("\n");
+      const text = await sohbetTamamla(model, [
+        { role: "system", content: GRUPLAMA_TALIMATI },
+        { role: "user", content: `${ders ? `Ders: ${ders}\n` : ""}Konu listesi (${konular.length} konu):\n${liste}` },
+      ]);
+      gruplar = gruplariDogrula(jsonCikar<{ asamalar?: unknown }>(text).asamalar, konular.length);
+    } catch (hata) {
+      console.error("[plan] Aşama gruplaması başarısız, dengeli bölme kullanılacak:", hata instanceof Error ? hata.message : hata);
+    }
+  }
+  if (!gruplar) gruplar = konular.length > ASAMA_SAYISI ? dengeliGrupla(konular) : konular.map((k, i) => ({ baslik: k.baslik, ilk: i, son: i }));
+
+  return gruplar.map((g, i) => {
+    const icerik = konular.slice(g.ilk, g.son + 1);
+    return {
+      id: `a${i + 1}-${icerik[0].sayfaBaslangic}`,
+      baslik: g.baslik,
+      sayfaBaslangic: icerik[0].sayfaBaslangic,
+      sayfaBitis: icerik[icerik.length - 1].sayfaBitis,
+      altKonular: icerik.map((k) => (k.altKonular.length ? `${k.baslik}: ${k.altKonular.join("; ")}` : k.baslik)),
+      tamamlandi: false,
+    };
+  });
+}
+
 export async function POST(req: Request) {
   let govde: { sayfalar?: GelenSayfa[]; model?: string; ders?: string };
   try {
@@ -129,11 +212,12 @@ export async function POST(req: Request) {
       cikti.forEach((c, j) => (sonuclar[i + j] = c));
     }
 
-    const uniteler = normallestir(
+    const konular = normallestir(
       sonuclar.flat(),
       sayfalar[0].sayfaNo,
       sayfalar[sayfalar.length - 1].sayfaNo,
     );
+    const uniteler = konular.length ? await altiAsamayaBol(model, konular, ders) : [];
 
     if (uniteler.length === 0) {
       return Response.json(

@@ -48,7 +48,7 @@ export function AltyaziPaneli({ sahne, sahneSira, sahneSayisi, aktifVurus, ilerl
         <Captions className="size-4 text-primary" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {asama ? `Aşama ${asama.no}/6 · ${asama.ad}` : "Altyazı"}
+            {asama ? `Adım ${asama.no}/6 · ${asama.ad}` : "Altyazı"}
           </p>
           {sahne && (
             <p className="truncate text-sm font-semibold leading-snug" title={sahne.baslik}>

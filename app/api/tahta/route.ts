@@ -372,7 +372,8 @@ ${YARATICI_TAHTA}
 YALNIZCA şu JSON'u döndür:
 {"baslik":"...","gorselPlan":"...","miniSoru":"...","miniGorev":null,"vuruslar":[{"id":"v1","soz":"...","aksiyonlar":[]}]}`;
 
-const DERS_PLANI_METIN_SINIRI = 60_000;
+// Bir aşama kitabın altıda birini kapsadığı için metin sınırı geniş tutulur; kesilen sayfalar derste eksik kalırdı.
+const DERS_PLANI_METIN_SINIRI = 160_000;
 const SAHNE_TAM_METIN_SINIRI = 30_000;
 
 function asamaNo(ham: unknown): AsamaNo {

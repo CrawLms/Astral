@@ -275,7 +275,11 @@ async function modelleTamamla(
       return await tekIstek(model, messages, sinir, Math.min(ZAMAN_ASIMI_MS, kalan));
     } catch (hata) {
       sonHata = hata;
-      if (!geciciHataMi(hata) || deneme === azamiDeneme) break;
+      // Zaman aşımından sonra aynı istekte yeniden denemek yalnızca daha kısa bir süre bırakır ("115 saniye" hatası);
+      // istemci bunun yerine yeni bir istekle tam süreyle yeniden dener.
+      const zamanAsimiMi = hata instanceof AiHatasi && /zaman aşımı/i.test(hata.message);
+      if (!geciciHataMi(hata) || zamanAsimiMi || deneme === azamiDeneme) break;
+      if (!(hata instanceof DusunceTavaniHatasi) && kalanButce() < 150_000) break;
       // Yeniden denemeden önce bekleme payı da bütçeden düşülür; yetmezse hiç denenmez.
       if (kalanButce() <= 5_000 + 1000 * deneme) break;
       if (hata instanceof DusunceTavaniHatasi) kademe = Math.min(kademe + 1, DUSUNME_SINIRLARI.length - 1);
