@@ -10,6 +10,8 @@ import {
   PanelLeftOpen,
   Pause,
   Play,
+  RotateCcw,
+  RotateCw,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -40,6 +42,8 @@ type Props = {
   onDuraklat: () => void;
   onOnceki: () => void;
   onSonraki: () => void;
+  onGeri: () => void;
+  onIleri: () => void;
   onSes: () => void;
   onTemizle: () => void;
 };
@@ -131,9 +135,13 @@ export function UstCubuk(p: Props) {
         <p className="truncate text-xs tabular-nums text-muted-foreground">{altBaslik}</p>
       </div>
 
-      <div className="flex items-center gap-0.5" role="toolbar" aria-label="Anlatım kontrolleri">
-        <AracButonu etiket="Önceki sahne" onClick={p.onOnceki} disabled={!sahneVar || p.aktif <= 0}>
+      <div className="flex items-center gap-1 sm:gap-1.5" role="toolbar" aria-label="Anlatım kontrolleri">
+        <AracButonu etiket="Önceki sahne" onClick={p.onOnceki} disabled={!sahneVar || p.aktif <= 0} className="sm:mr-2">
           <SkipBack className="size-4" />
+        </AracButonu>
+        <AracButonu etiket="5 saniye geri" onClick={p.onGeri} disabled={!sahneVar || p.aktif < 0}>
+          <RotateCcw className="size-4" aria-hidden />
+          <span className="sr-only">5 saniye geri</span>
         </AracButonu>
         {p.oynatiliyor ? (
           <AracButonu etiket="Duraklat" onClick={p.onDuraklat} vurgulu className="size-10">
@@ -144,7 +152,15 @@ export function UstCubuk(p: Props) {
             <Play className="size-4 translate-x-px" />
           </AracButonu>
         )}
-        <AracButonu etiket="Sonraki sahne" onClick={p.onSonraki} disabled={!sahneVar || p.aktif >= p.sahneSayisi - 1}>
+        <AracButonu etiket="5 saniye ileri" onClick={p.onIleri} disabled={!sahneVar || p.aktif < 0}>
+          <RotateCw className="size-4" aria-hidden />
+        </AracButonu>
+        <AracButonu
+          etiket="Sonraki sahne"
+          onClick={p.onSonraki}
+          disabled={!sahneVar || p.aktif >= p.sahneSayisi - 1}
+          className="sm:ml-2"
+        >
           <SkipForward className="size-4" />
         </AracButonu>
       </div>

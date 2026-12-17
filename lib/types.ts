@@ -468,8 +468,34 @@ export type MiniGorev =
   | { tur: "il_tikla"; yonerge: string; dogruPlaka: number }
   | { tur: "tahtaya_yaz"; yonerge: string };
 
+// Her konu, kanıta dayalı ders tasarımına (Gagné'nin öğretim olayları, Rosenshine ilkeleri, 5E ve
+// "ben yaparım / birlikte yaparız / sen yaparsın" modellemesi) dayanan 6 aşamada öğretilir.
+export const ASAMALAR = [
+  { no: 1, ad: "Merak ve Hedef", amac: "Dikkati çek, konunun neden önemli olduğunu ve dersin hedefini göster." },
+  { no: 2, ad: "Ön Bilgi", amac: "Konunun dayandığı önceki bilgileri hatırlat ve yeni konuya köprü kur." },
+  { no: 3, ad: "Keşif", amac: "Somut, görsel bir örnek üzerinden kavramı öğrenciye sezdir." },
+  { no: 4, ad: "Kavram ve Kural", amac: "Tanım, kural, formül ve özellikleri nedenleriyle birlikte eksiksiz açıkla." },
+  { no: 5, ad: "Modelleme ve Uygulama", amac: "Çözümlü örneklerle adım adım göster, sonra birlikte uygula." },
+  { no: 6, ad: "Pekiştirme", amac: "Tuzakları, karşı örnekleri ve kontrol sorularını çalış; konuyu bütünleştir." },
+] as const;
+
+export type AsamaNo = (typeof ASAMALAR)[number]["no"];
+
+export const MAKS_SAHNE = 40;
+
+export type SahnePlani = {
+  asama: AsamaNo;
+  baslik: string;
+  ozet: string;
+  kapsam: string;
+  gorselPlan: string;
+  ornek: string;
+  miniSoru: string | null;
+};
+
 export type Sahne = {
   baslik: string;
+  asama?: AsamaNo;
   miniSoru?: string | null;
   miniGorev?: MiniGorev | null;
   gorselPlan?: string;
@@ -502,6 +528,10 @@ export type TestSorusu = {
 export type PlanYaniti = { uniteler: Unite[] } | { hata: string };
 
 export type AnlatYaniti = { sahneler: Sahne[] } | { hata: string };
+
+export type DersPlaniYaniti = { plan: SahnePlani[] } | { hata: string };
+
+export type SahneYaniti = { sahne: Sahne } | { hata: string };
 
 export type SoruYaniti = { aciklama: string; vuruslar: Vurus[] } | { hata: string };
 

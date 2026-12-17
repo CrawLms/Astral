@@ -6,6 +6,8 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { KenarCubugu } from "./kenar-cubugu";
 import { UstCubuk } from "./ust-cubuk";
 import { AltPanel } from "./alt-panel";
+import { AltyaziPaneli } from "./altyazi-paneli";
+import { useSabitTahta } from "@/hooks/use-sabit-tahta";
 import { KalemKatmani } from "./kalem-katmani";
 import { MiniTest } from "./mini-test";
 import { ogretmenSesiSec, VARSAYILAN_SES } from "@/lib/ogretmen-sesleri";
@@ -22,7 +24,8 @@ import type { Tema } from "./beyaz-tahta";
 import {
   sahneGecerliMi,
   sahneMetni,
-  type AnlatYaniti,
+  type DersPlaniYaniti,
+  type SahneYaniti,
   type OgretmenModu,
   type Seviye,
   type Sahne,
@@ -58,6 +61,7 @@ export default function DersUygulamasi() {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const katmanRef = useRef<SVGSVGElement | null>(null);
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+  useSabitTahta(api);
   const [seviye, setSeviye] = useState<Seviye>("lise");
   const [gorevSonuc, setGorevSonuc] = useState<{ dogru: boolean; metin: string } | null>(null);
   const [hazir, setHazir] = useState(false);
@@ -194,40 +198,81 @@ export default function DersUygulamasi() {
         `"${yeniKonu.baslik}" için ${ogretmenModu === "sokratik" ? "Sokratik soru akışı" : "canlı tahta anlatımı"} hazırlanıyor…`,
       );
       oynatici.duraklat();
+      oynatici.dahaGeliyor(false);
+      const ortak = { ogretmenModu, seviye, ders: yeniKonu.ders, baslik: yeniKonu.baslik, altKonular, metin };
+      const gecerli = () => nesil === anlatimNesliRef.current;
       try {
-        const yanit = await fetch("/api/tahta", {
+        const planYaniti = await fetch("/api/tahta", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            mode: "anlat",
-            ogretmenModu,
-            seviye,
-            ders: yeniKonu.ders,
-            baslik: yeniKonu.baslik,
-            altKonular,
-            metin,
-          }),
+          body: JSON.stringify({ mode: "ders_plani", ...ortak }),
         });
-        const veri = await apiYanitiOku<AnlatYaniti>(yanit, "Anlatım");
-        if ("hata" in veri) {
-          if (nesil === anlatimNesliRef.current) setHata(veri.hata);
-          return;
+        const planVeri = await apiYanitiOku<DersPlaniYaniti>(planYaniti, "Ders planı");
+        if (!gecerli()) return;
+        if ("hata" in planVeri) return setHata(planVeri.hata);
+        const plan = planVeri.plan;
+        setYukleniyor(`6 aşamalı ders planı hazır: ${plan.length} sahne. İlk sahne çiziliyor…`);
+
+        const sahneIste = async (sira: number): Promise<Sahne | null> => {
+          for (let deneme = 0; deneme < 2; deneme++) {
+            try {
+              const yanit = await fetch("/api/tahta", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ mode: "sahne", ...ortak, plan, sira }),
+              });
+              const veri = await apiYanitiOku<SahneYaniti>(yanit, "Sahne");
+              if ("sahne" in veri) return veri.sahne;
+            } catch {
+              // Bir kez daha denenir; yine olmazsa sahne atlanır ki ders durmasın.
+            }
+            if (!gecerli()) return null;
+          }
+          return null;
+        };
+
+        // Sahneler sırayla oynatılır ama üretim 3 sahne önden gider; böylece öğrenci beklemeden ilerler.
+        const bekleyenler = new Map<number, Promise<Sahne | null>>();
+        const baslat = (sira: number) => {
+          if (sira < plan.length && !bekleyenler.has(sira)) bekleyenler.set(sira, sahneIste(sira));
+        };
+        for (let i = 0; i < 3; i++) baslat(i);
+
+        const uretilen: Sahne[] = [];
+        let atlanan = 0;
+        for (let sira = 0; sira < plan.length; sira++) {
+          baslat(sira + 3);
+          const sahne = await bekleyenler.get(sira)!;
+          bekleyenler.delete(sira);
+          if (!gecerli()) return;
+          if (!sahne) {
+            atlanan++;
+            continue;
+          }
+          resimleriOnYukle([sahne]);
+          uretilen.push(sahne);
+          if (uretilen.length === 1) {
+            setKonu(yeniKonu);
+            setKonuMetni(metin);
+            setYukleniyor(null);
+            oynatici.dahaGeliyor(true);
+            oynatici.yukle([sahne]);
+          } else {
+            oynatici.sahneEkle(sahne);
+          }
         }
-        if (nesil !== anlatimNesliRef.current) return;
-
-        const sahneler = veri.sahneler;
-        // İllüstrasyon resimleri ücretsiz Resim AI'dan ders başlar başlamaz arka planda (en fazla 3 eşzamanlı) önbelleğe alınır.
-        resimleriOnYukle(sahneler);
-
-        setKonu(yeniKonu);
-        setKonuMetni(metin);
-        const kayit: KayitliDers = { konu: yeniKonu, metin, sahneler };
+        oynatici.dahaGeliyor(false);
+        if (!uretilen.length) return setHata("Bu ünite için sahne üretilemedi. Tekrar deneyin.");
+        if (atlanan) setHata(`${atlanan} sahne üretilemediği için atlandı; ders kalan sahnelerle sürüyor.`);
+        const kayit: KayitliDers = { konu: yeniKonu, metin, sahneler: uretilen };
         yaz(ANAHTARLAR.ders, kayit);
-        oynatici.yukle(sahneler);
       } catch (hata) {
-        if (nesil === anlatimNesliRef.current) setHata(baglantiHatasi(hata, "Anlatım"));
+        if (gecerli()) {
+          oynatici.dahaGeliyor(false);
+          setHata(baglantiHatasi(hata, "Anlatım"));
+        }
       } finally {
-        if (nesil === anlatimNesliRef.current) setYukleniyor(null);
+        if (gecerli()) setYukleniyor(null);
       }
     },
     [ogretmenModu, seviye, oynatici],
@@ -479,11 +524,24 @@ export default function DersUygulamasi() {
           onDuraklat={oynatici.duraklat}
           onOnceki={oynatici.onceki}
           onSonraki={oynatici.sonraki}
+          onGeri={() => oynatici.saniyeAtla(-5)}
+          onIleri={() => oynatici.saniyeAtla(5)}
           onSes={() => setSesAcik((s) => !s)}
           onTemizle={oynatici.tahtayiTemizle}
         />
         <SahneCizelgesi sahneler={oynatici.sahneler} aktif={oynatici.aktif} onSec={oynatici.sahneyeGit} />
-        <div className={`relative isolate min-h-0 flex-1 ${tema === "dark" ? "bg-[#121212]" : "bg-white"}`}>
+        <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+        <div className="flex h-36 shrink-0 md:h-auto md:self-stretch">
+          <AltyaziPaneli
+            sahne={aktifSahne ?? undefined}
+            sahneSira={oynatici.aktif}
+            sahneSayisi={oynatici.sahneler.length}
+            aktifVurus={oynatici.aktifVurus}
+            ilerleme={oynatici.ilerleme}
+            sonrakiBekleniyor={oynatici.sonrakiBekleniyor}
+          />
+        </div>
+        <div className={`relative isolate min-h-0 min-w-0 flex-1 ${tema === "dark" ? "bg-[#121212]" : "bg-white"}`}>
           <OgretmenSahnesi
             api={api}
             svgRef={katmanRef}
@@ -518,6 +576,7 @@ export default function DersUygulamasi() {
           {test && konu && (
             <MiniTest baslik={konu.baslik} sorular={test} onKapat={() => setTest(null)} onTahtadaAcikla={testiTahtadaAcikla} />
           )}
+        </div>
         </div>
         <AltPanel
           miniSoru={aktifSahne?.miniSoru ?? null}

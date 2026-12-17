@@ -3,7 +3,9 @@ import "server-only";
 export const AI_AYARLARI = {
   baseUrl: "https://sub.omniai.cc/v1",
   varsayilanModel: "gpt-6.1-sol",
-  gorselModel: "@cf/black-forest-labs/flux-1-schnell",
+  // FLUX.2 [klein] 9B: Workers AI'daki en iyi istem takibi ve çizim kalitesi; çok parçalı (multipart) istek ister.
+  gorselModel: "@cf/black-forest-labs/flux-2-klein-9b",
+  yedekGorselModel: "@cf/black-forest-labs/flux-1-schnell",
   compat: {
     // Sağlayıcı akışı 46 dakika açık tutabiliyor ama barındırma platformu rota için en fazla `maxDuration` (300 sn)
     // izin veriyor: süre dolunca bağlantı kesiliyor, istemci yarım bir JSON alıp "Sunucuya ulaşılamadı" görüyordu.

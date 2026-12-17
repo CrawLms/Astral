@@ -41,6 +41,9 @@ function latexOnYukle(vurus: Vurus | undefined) {
 
 export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVurus }: Secenekler) {
   const [sahneler, setSahneler] = useState<Sahne[]>([]);
+  const [sonrakiBekleniyor, setSonrakiBekleniyor] = useState(false);
+  const dahaGelecekRef = useRef(false);
+  const devamBekliyorRef = useRef(false);
   const [aktif, setAktif] = useState(-1);
   const [aktifVurus, setAktifVurus] = useState(0);
   const [oynatiliyor, setOynatiliyor] = useState(false);
@@ -307,7 +310,7 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
       setAktifVurus(sahne.vuruslar.length);
       ilerleme.ayarla(0);
       sahneBittiRef.current = true;
-      const son = sira === sahnelerRef.current.length - 1;
+      const son = sira === sahnelerRef.current.length - 1 && !dahaGelecekRef.current;
 
       if (sahne.cevaplandi === "bekle") {
         setOynatiliyor(false);
@@ -344,6 +347,11 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
       if (sonraki && !sahne.ek) {
         await bekle(450 / hizRef.current);
         if (token === playbackTokenRef.current) sahneyiOynatRef.current(sira + 1);
+        return;
+      }
+      if (!sahne.ek && dahaGelecekRef.current) {
+        devamBekliyorRef.current = true;
+        setSonrakiBekleniyor(true);
         return;
       }
       setOynatiliyor(false);
@@ -389,6 +397,8 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
   const yukle = useCallback(
     (yeni: Sahne[], hemenOynat = true) => {
       durdur();
+      devamBekliyorRef.current = false;
+      setSonrakiBekleniyor(false);
       sahnelerRef.current = yeni;
       aktifRef.current = -1;
       aktifVurusRef.current = 0;
@@ -405,6 +415,69 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
       if (yeni.length && hemenOynat) void sahneyiOynat(0);
     },
     [durdur, ilerleme, sahneyiOynat, sesiHazirla],
+  );
+
+  const dahaGeliyor = useCallback((deger: boolean) => {
+    dahaGelecekRef.current = deger;
+    if (!deger && devamBekliyorRef.current) {
+      devamBekliyorRef.current = false;
+      setSonrakiBekleniyor(false);
+      setOynatiliyor(false);
+      setBitti(true);
+    }
+  }, []);
+
+  // Ders planındaki sahneler üretildikçe sona eklenir; anlatım bir sonraki sahneyi bekliyorsa kaldığı yerden sürer.
+  const sahneEkle = useCallback(
+    (sahne: Sahne) => {
+      const liste = sahnelerRef.current;
+      const sonAna = liste.findLastIndex((s) => !s.ek);
+      const yeni = [...liste.slice(0, sonAna + 1), sahne, ...liste.slice(sonAna + 1)];
+      sahnelerRef.current = yeni;
+      setSahneler(yeni);
+      if (devamBekliyorRef.current) {
+        devamBekliyorRef.current = false;
+        setSonrakiBekleniyor(false);
+        void sahneyiOynat(sonAna + 1);
+      }
+    },
+    [sahneyiOynat],
+  );
+
+  // Konuşma vuruş vuruş seslendirildiği için atlama, hedef zamanı içeren vuruşun başına yapılır.
+  const saniyeAtla = useCallback(
+    (saniye: number) => {
+      const liste = sahnelerRef.current;
+      let sira = aktifRef.current;
+      if (sira < 0 || !liste[sira]) return;
+      const sure = (v: Vurus) => (v.soz.trim() ? tahminiSure(v.soz, hizRef.current) : 350);
+      let vuruslar = liste[sira].vuruslar;
+      const mevcut = Math.min(aktifVurusRef.current, vuruslar.length);
+      const konum =
+        vuruslar.slice(0, mevcut).reduce((t, v) => t + sure(v), 0) + (vuruslar[mevcut] ? sure(vuruslar[mevcut]) * ilerleme.al() : 0);
+      let hedef = konum + saniye * 1000;
+      const baslangicSira = sira;
+      while (hedef < 0 && sira > 0) {
+        sira--;
+        vuruslar = liste[sira].vuruslar;
+        hedef += vuruslar.reduce((t, v) => t + sure(v), 0);
+      }
+      hedef = Math.max(0, hedef);
+      let toplam = 0;
+      let j = 0;
+      for (; j < vuruslar.length; j++) {
+        const s = sure(vuruslar[j]);
+        if (toplam + s > hedef) break;
+        toplam += s;
+      }
+      if (saniye > 0 && sira === baslangicSira && j <= mevcut) j = mevcut + 1;
+      if (j >= vuruslar.length) {
+        if (saniye > 0 && sira + 1 < liste.length) return void sahneyiOynat(sira + 1);
+        j = Math.max(0, vuruslar.length - 1);
+      }
+      void sahneyiOynat(sira, j);
+    },
+    [ilerleme, sahneyiOynat],
   );
 
   const ekSahneOynat = useCallback(
@@ -498,5 +571,9 @@ export function useOynatici({ apiRef, sesAcik, ogretmenSesi, hiz, onSahne, onVur
     ekSahneOynat,
     cevabiAnlat,
     sahneleriGuncelle,
+    sahneEkle,
+    dahaGeliyor,
+    saniyeAtla,
+    sonrakiBekleniyor,
   };
 }

@@ -47,20 +47,47 @@ function base64DataUrl(b64: string, mime?: string) {
   return `data:${mime ?? mimeBul(temiz)};base64,${temiz}`;
 }
 
-async function resimUret(tarif: string): Promise<Sonuc> {
-  const model = AI_AYARLARI.gorselModel;
+function cloudflareAyarlari() {
   const hesap = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (!hesap || !/^[a-f0-9]{32}$/i.test(hesap) || !token) {
     throw new Error("Workers AI yapılandırması eksik.");
   }
+  return { hesap, token };
+}
+
+// FLUX.2 modelleri yalnızca multipart/form-data kabul eder; FLUX.1 schnell JSON ister.
+function istekGovdesi(model: string, istem: string): { body: BodyInit; headers: Record<string, string> } {
+  if (model.includes("flux-2")) {
+    const form = new FormData();
+    form.append("prompt", istem);
+    form.append("width", "1024");
+    form.append("height", "768");
+    return { body: form, headers: {} };
+  }
+  return { body: JSON.stringify({ prompt: istem, steps: 4 }), headers: { "Content-Type": "application/json" } };
+}
+
+async function resimUret(tarif: string): Promise<Sonuc> {
+  try {
+    return await modelleUret(AI_AYARLARI.gorselModel, tarif);
+  } catch (hata) {
+    if (hata instanceof AiHatasi) throw hata;
+    console.error("[resim] Birincil model başarısız, yedeğe geçiliyor:", hata instanceof Error ? hata.message : hata);
+    return modelleUret(AI_AYARLARI.yedekGorselModel, tarif);
+  }
+}
+
+async function modelleUret(model: string, tarif: string): Promise<Sonuc> {
+  const { hesap, token } = cloudflareAyarlari();
+  const { body, headers } = istekGovdesi(model, istemOlustur(tarif));
   const yanit = await fetch(`https://api.cloudflare.com/client/v4/accounts/${hesap}/ai/run/${model}`, {
     method: "POST",
     cache: "no-store",
     redirect: "error",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${token}`, ...headers },
     signal: AbortSignal.timeout(ISTEK_ZAMAN_ASIMI_MS),
-    body: JSON.stringify({ prompt: istemOlustur(tarif), steps: 4 }),
+    body,
   });
   if (yanit.status === 429) throw new AiHatasi("Cloudflare görsel kotası veya istek sınırı aşıldı.", 429);
   if (!yanit.ok) throw new Error(`Workers AI HTTP ${yanit.status}`);

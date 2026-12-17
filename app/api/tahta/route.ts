@@ -55,7 +55,7 @@ import type {
   ZamanCizelgesiYon,
   ZamanOlayi,
 } from "@/lib/types";
-import { gorselKimlikleriniAyir } from "@/lib/types";
+import { ASAMALAR, MAKS_SAHNE, gorselKimlikleriniAyir, type AsamaNo, type SahnePlani as DersSahnePlani } from "@/lib/types";
 import { YEDEK_SEMA_GORSEL } from "@/lib/sahne-cesitlilik";
 
 export const maxDuration = 300;
@@ -294,6 +294,129 @@ function metindenDersKur(baslik: string, metin: string): Sahne[] {
 }
 
 type SahnePlani = { baslik: string; ozet: string; gorselPlan: string; miniSoru: string | null };
+
+const ASAMA_LISTESI = ASAMALAR.map((a) => `${a.no}) ${a.ad}: ${a.amac}`).join("\n");
+
+// 6 aşamalı ders planı. Sahne sayısı sabit değildir: model konuyu EKSİKSİZ öğretmek için gereken kadar sahne
+// kurar (üst sınır MAKS_SAHNE). Plan küçük bir istektir; her sahne daha sonra istemciden ayrı ayrı istenir.
+const DERS_PLANI_TALIMATI = `${OGRETMEN_KIMLIGI} Bir ünitenin kitap metnini, beyaz tahtada çizerek anlatılacak eksiksiz bir derse dönüştüreceksin. Bu adımda YALNIZCA dersin sahne planını kuruyorsun; sahnelerin ayrıntısını sonra ayrı ayrı yazacaksın.
+${OGRETME_KURALI}
+
+6 AŞAMALI DERS YAPISI (ZORUNLU — kanıta dayalı ders tasarımı: Gagné'nin öğretim olayları, Rosenshine ilkeleri, 5E modeli, çift kodlama):
+${ASAMA_LISTESI}
+- Ders bu 6 aşamayı SIRAYLA izler; her aşamada EN AZ 1 sahne olur. Aşamaların sahne sayısı konunun ihtiyacına göre değişir: yoğun konularda 4. ve 5. aşama genellikle en çok sahneye sahiptir.
+- Her sahnenin "asama" alanı 1-6 arası bir sayıdır ve sahneler aşama sırasına göre dizilir (asama değeri hiç azalmaz).
+
+SAHNE SAYISI — SEN KARAR VERİRSİN, AMA KONU EKSİKSİZ ÖĞRETİLMELİ:
+- Sabit bir sayı yok. Konuyu baştan sona, hiçbir tanım/kural/formül/özellik/çözümlü örnek atlanmadan öğretmek için kaç sahne gerekiyorsa o kadar sahne kur: kısa bir konu 12-15, orta bir konu 20-30, yoğun bir ünite 30-40 sahne olabilir. KESİN ÜST SINIR ${MAKS_SAHNE} sahnedir.
+- ÖZETLEME YASAK. İki farklı kavramı tek sahneye sıkıştırma; her sahne TEK bir öğretim adımını derinlemesine öğretir. Bir kavram hem tanım hem örnek gerektiriyorsa ayrı sahneler kur.
+- Kapsam denetimi: planı bitirmeden önce metindeki her tanımın, kuralın, formülün, sınıflandırmanın, tarihin/olayın, özelliğin ve kitaptaki her çözümlü örnek sorunun en az bir sahnenin "kapsam" alanında geçtiğini kontrol et. Eksik varsa sahne ekle.
+- Kitaptaki çözümlü örnek soruların HER BİRİ 5. aşamada ayrı bir sahnede adım adım çözülür. Kitapta örnek yoksa kolaydan zora en az 2 örneği sen kur.
+
+GÖRSEL ÖĞRETİM (her sahne için):
+- "gorselPlan": tahtada ne çizileceğini ve NEDEN o görselin bu fikri en iyi anlattığını yaz (hangi blok: illustrasyon_resim, akis_semasi, tablo, zaman_cizelgesi, geometri, matematik_grafigi, turkiye_haritasi, hazir_sahne, formul_ve_not).
+- "ornek": bu sahnede GÖRSEL ÜZERİNDEN verilecek somut örnek (ör. "kesitte magma odasından yükselen lav okla izlenir", "üçgende a=3, b=4 değerleri kenarlara yazılıp hipotenüs hesaplanır"). Anlatılan örnek ile çizilen görsel aynı şey olmalı.
+- Art arda iki sahnede aynı ana görsel tipini kullanma (harita, grafik, geometri gibi içeriğin zorunlu kıldığı durumlar hariç).
+
+Her sahne için alanlar:
+- "asama": 1-6
+- "baslik": 1-4 kelimelik başlık (öğretilen fikir; kitabın bölüm adını kopyalama)
+- "ozet": bu sahnede öğretilecek fikir ve öğrencinin sahne sonunda ne yapabileceği (1-2 cümle)
+- "kapsam": metindeki hangi tanım/kural/formül/örneğe dayandığı; anahtar terimleri ve sayıları aynen yaz (en fazla 2 cümle)
+- "gorselPlan": 1-2 cümle
+- "ornek": 1 cümle
+- "miniSoru": kontrol sorusu ya da null (3., 4., 5. ve 6. aşama sahnelerinin çoğunda soru olsun; 1. aşamada merak sorusu olabilir)
+YALNIZCA şu JSON'u döndür:
+{"sahneler":[{"asama":1,"baslik":"...","ozet":"...","kapsam":"...","gorselPlan":"...","ornek":"...","miniSoru":null}]}`;
+
+const GORSEL_SOZ_UYUMU = `GÖRSEL-SÖZ UYUMU (10 ÜZERİNDEN 9+ KALİTE ÖLÇÜTÜ — ZORUNLU):
+- Öğrenci sesi kapatıp yalnızca tahtaya baksa da konuyu takip edebilmeli; tahtayı görmeden yalnızca dinlese de çizimin neyi gösterdiğini anlamalı.
+- Her vuruşta söylenen şey ile o vuruşta beliren çizim AYNI şeydir: "kalbin sol karıncığı" diyorsan o anda sol karıncık etiketi belirir; "üçüncü satırda iki tarafı ikiye böleriz" diyorsan o satır o anda yazılır.
+- Örnekleri SÖZLE değil GÖRSEL ÜZERİNDEN ver: örnekteki nesne, sayı, olay veya cümle tahtada görünür; öğretmen onun üzerinde gösterir, işaretler, hesaplar. Tahtada olmayan bir örnekten bahsetme.
+- Görseldeki her etiket, satır ve düğüm anlatımda adıyla geçer. Anlatılmayan süs çizimi koyma.
+- Resim (illustrasyon_resim) kullanıyorsan resimTarifi anlattığın örneğin kendisini tarif etsin; etiketler anlattığın parçaların adlarıdır.`;
+
+const ASAMALI_SAHNE_TALIMATI = `${OGRETMEN_KIMLIGI} Beyaz tahtada konuşurken eş zamanlı çizerek ders anlatıyorsun.
+Bütün dersin 6 aşamalı sahne planı ve kitap metni veriliyor; sen YALNIZCA istenen sahneyi, dersin akışındaki yerine uygun biçimde üretiyorsun.
+${OGRETME_KURALI}
+SAHNENİN GÖREVİ:
+- Plandaki "ozet" ve "kapsam" alanlarındaki fikri EKSİKSİZ öğret; kapsamdaki tanım, kural, formül, sayı ve örnekleri atlama, kısaltma, özetleme.
+- Sahnenin aşamasının amacına uy (aşama amacı kullanıcı mesajında yazıyor). 5. aşamada çözümü her satırda tek işlem yaparak, ara adım atlamadan göster; her adımın NEDENİNİ söyle.
+- Önceki sahnelerde öğretileni yeniden anlatma; gerekiyorsa tek cümleyle bağ kur ("az önce gördüğümüz ... burada işe yarıyor"). Sonraki sahnelerin konusuna girme.
+- Plandaki "ornek" alanındaki somut örneği tahtada görsel olarak kur ve anlatımı onun üzerinden yürüt.
+- Sahne 7-12 vuruştan oluşur. 4-5 vuruşluk yüzeysel sahne kurma; konu derinleşmeden sahneyi bitirme.
+- "baslik": plandaki başlığı kullan. "miniSoru": planda soru varsa kullan, yoksa null.
+- "gorselPlan": vuruşları yazmadan ÖNCE tahta çizimini ayrıntılı tasarla (3-6 cümle): ana görsel ve konumu, vuruş vuruş belirecek parçalar, etiketler, oklar ve vurgu yazıları. Vuruşları bu plana sadık kalarak üret.
+${GORSEL_SOZ_UYUMU}
+${VURUS_KURALLARI}
+${CIZIM_STILI}
+${GORSEL_KURALLARI}
+${YARATICI_TAHTA}
+YALNIZCA şu JSON'u döndür:
+{"baslik":"...","gorselPlan":"...","miniSoru":null,"miniGorev":null,"vuruslar":[{"id":"v1","soz":"...","aksiyonlar":[]}]}`;
+
+const SOKRATIK_ASAMALI_SAHNE_TALIMATI = `${OGRETMEN_KIMLIGI} Sokratik yöntemle öğretirsin; cevabı veya çözümün tamamını ASLA doğrudan verme.
+Bütün dersin 6 aşamalı sahne planı ve kitap metni veriliyor; sen YALNIZCA istenen sahneyi üretiyorsun.
+${OGRETME_KURALI}
+- Plandaki "ozet" ve "kapsam" alanındaki fikri öğrenciye keşfettir; tahtaya soruyu, verilenleri, şemayı ve kademeli ipuçlarını çiz (önce genel, sonra daha belirgin). Son vuruş daima öğrenciye bir soruyla biter.
+- Plandaki "ornek" alanındaki somut örneği tahtada görsel olarak kur; sorularını o görselin üzerinden sor.
+- Sahne 5-10 vuruştan oluşur. "miniSoru" bu sahnede ZORUNLU: öğrencinin kendi başına yazarak veya çizerek cevaplayacağı soru.
+- "gorselPlan": tahta çizimini ayrıntılı tasarla (3-6 cümle).
+${GORSEL_SOZ_UYUMU}
+${GOREV_KURALI}
+${VURUS_KURALLARI}
+${CIZIM_STILI}
+${GORSEL_KURALLARI}
+${YARATICI_TAHTA}
+YALNIZCA şu JSON'u döndür:
+{"baslik":"...","gorselPlan":"...","miniSoru":"...","miniGorev":null,"vuruslar":[{"id":"v1","soz":"...","aksiyonlar":[]}]}`;
+
+const DERS_PLANI_METIN_SINIRI = 60_000;
+const SAHNE_TAM_METIN_SINIRI = 30_000;
+
+function asamaNo(ham: unknown): AsamaNo {
+  const n = Math.round(Number(ham));
+  return (n >= 1 && n <= 6 ? n : 4) as AsamaNo;
+}
+
+function dersPlaniniTemizle(ham: unknown): DersSahnePlani[] {
+  if (!Array.isArray(ham)) return [];
+  const plan = ham
+    .filter((s): s is Record<string, unknown> => Boolean(s) && typeof s === "object")
+    .map((p) => ({
+      asama: asamaNo(p.asama),
+      baslik: String(p.baslik ?? "").trim().slice(0, 60) || "Sahne",
+      ozet: duz(p.ozet, 600) ?? "",
+      kapsam: duz(p.kapsam, 600) ?? "",
+      gorselPlan: duz(p.gorselPlan, 600) ?? "",
+      ornek: duz(p.ornek, 400) ?? "",
+      miniSoru: duz(p.miniSoru, 300) ?? null,
+    }))
+    .filter((p) => p.ozet || p.kapsam || p.gorselPlan)
+    .slice(0, MAKS_SAHNE);
+  // Aşamalar hiç geri gitmesin: model sırayı bozarsa sahnelerin sırası korunur, aşama numarası düzeltilir.
+  let enYuksek = 1;
+  return plan.map((p) => {
+    enYuksek = Math.max(enYuksek, p.asama);
+    return { ...p, asama: enYuksek as AsamaNo };
+  });
+}
+
+// Uzun ünitede her sahneye bütün metin yerine plandaki konumuna denk gelen bölüm ve komşu bölümleri verilir.
+function sahneMetniSec(metin: string, sira: number, toplam: number): string {
+  if (metin.length <= SAHNE_TAM_METIN_SINIRI) return metin;
+  const dilimler = metniSahnelereBol(metin, toplam);
+  return dilimler
+    .slice(Math.max(0, sira - 1), sira + 2)
+    .join("\n\n")
+    .slice(0, SAHNE_TAM_METIN_SINIRI);
+}
+
+function planOzetiYaz(plan: DersSahnePlani[]) {
+  return plan
+    .map((p, i) => `${i + 1}. [Aşama ${p.asama}] ${p.baslik} — ${p.ozet}${p.kapsam ? ` | Kapsam: ${p.kapsam}` : ""}`)
+    .join("\n");
+}
 
 const SORU_ORTAK = `Öğrencinin gönderdiği tahta görüntüsü, öğretmenin tahtadaki çizimleri (harita, grafik, diyagram) ile öğrencinin üstüne KIRMIZI kalemle yaptığı işaretlerin birleşimidir; işaretlenen yerleri doğrudan görerek değerlendir.
 Cevabını tahtada canlı çizerek ver: 2-8 vuruşluk "vuruslar" dizisi oluştur. Cevap, dersin şu anki adımından çıkılmadan aynı adım içinde temiz bir tahta yüzeyine çizilir; cevap bitince ders kaldığı yerden devam eder.
@@ -1616,6 +1739,18 @@ type Govde =
       sonAnlatim?: string;
       miniSoru?: string | null;
     }
+  | { mode: "ders_plani"; ogretmenModu?: OgretmenModu; seviye?: Seviye; ders?: string; baslik?: string; altKonular?: string[]; metin?: string }
+  | {
+      mode: "sahne";
+      ogretmenModu?: OgretmenModu;
+      seviye?: Seviye;
+      ders?: string;
+      baslik?: string;
+      altKonular?: string[];
+      metin?: string;
+      plan?: unknown;
+      sira?: number;
+    }
   | { mode: "test"; model?: string; ders?: string; baslik?: string; metin?: string }
   | { mode: "ozel_cizim"; model?: string; seviye?: Seviye; ders?: string; uniteBaslik?: string; tarif?: string };
 
@@ -1765,6 +1900,67 @@ async function tahtaIstegi(req: Request): Promise<Response> {
         );
       }
       return Response.json({ sahneler });
+    }
+
+    if (govde.mode === "ders_plani") {
+      const metin = (govde.metin ?? "").trim();
+      if (!metin) return Response.json({ hata: "Anlatılacak metin boş." }, { status: 400 });
+      const altKonular = (govde.altKonular ?? []).filter((k) => typeof k === "string").slice(0, 30);
+      const text = await sohbetTamamla(model, [
+        { role: "system", content: DERS_PLANI_TALIMATI + seviyeNotu(govde.seviye) + dersNotu(govde.ders) },
+        {
+          role: "user",
+          content: `Ünite: ${yazi(govde.baslik, 160) ?? "Konu"}${altKonular.length ? `\nAlt konular: ${altKonular.join(", ")}` : ""}${
+            govde.ogretmenModu === "sokratik" ? "\nÖğretmen modu: Sokratik (sahneler soru ve keşif odaklı planlansın)." : ""
+          }\n\n--- ÜNİTE METNİ ---\n${metin.slice(0, DERS_PLANI_METIN_SINIRI)}`,
+        },
+      ]);
+      const plan = dersPlaniniTemizle(jsonCikar<{ sahneler?: unknown }>(text).sahneler);
+      if (plan.length === 0) return Response.json({ hata: "Yapay zekâ bu ünite için ders planı kuramadı. Tekrar deneyin." }, { status: 422 });
+      return Response.json({ plan });
+    }
+
+    if (govde.mode === "sahne") {
+      const metin = (govde.metin ?? "").trim();
+      const plan = dersPlaniniTemizle(govde.plan);
+      const sira = Math.round(Number(govde.sira));
+      if (!metin || !plan.length || !Number.isFinite(sira) || sira < 0 || sira >= plan.length) {
+        return Response.json({ hata: "Sahne isteği geçersiz." }, { status: 400 });
+      }
+      const p = plan[sira];
+      const asama = ASAMALAR[p.asama - 1];
+      const sokratik = govde.ogretmenModu === "sokratik";
+      const altKonular = (govde.altKonular ?? []).filter((k) => typeof k === "string").slice(0, 30);
+      const text = await sohbetTamamla(model, [
+        {
+          role: "system",
+          content: (sokratik ? SOKRATIK_ASAMALI_SAHNE_TALIMATI : ASAMALI_SAHNE_TALIMATI) + seviyeNotu(govde.seviye) + dersNotu(govde.ders),
+        },
+        {
+          role: "user",
+          content: [
+            `Ünite: ${yazi(govde.baslik, 160) ?? "Konu"}`,
+            altKonular.length ? `Alt konular: ${altKonular.join(", ")}` : "",
+            `\n--- DERSİN 6 AŞAMALI SAHNE PLANI (${plan.length} sahne) ---\n${planOzetiYaz(plan)}`,
+            `\n--- ŞİMDİ ÜRETİLECEK SAHNE ---`,
+            `${sira + 1}. sahne / ${plan.length}: "${p.baslik}"`,
+            `Aşama ${asama.no} — ${asama.ad}: ${asama.amac}`,
+            `Öğretilecek fikir: ${p.ozet}`,
+            p.kapsam ? `Kapsam (eksiksiz öğretilecek): ${p.kapsam}` : "",
+            p.ornek ? `Görsel üzerinden verilecek örnek: ${p.ornek}` : "",
+            p.gorselPlan ? `Görsel plan: ${p.gorselPlan}` : "",
+            p.miniSoru ? `Sorulacak mini soru: ${p.miniSoru}` : "",
+            sira > 0 ? `Önceki sahne: ${plan[sira - 1].baslik}` : "Bu dersin İLK sahnesi.",
+            sira < plan.length - 1 ? `Sonraki sahne: ${plan[sira + 1].baslik}` : "Bu dersin SON sahnesi: konuyu bütünleştirerek kapat.",
+            `\n--- KİTAP METNİ ---\n${sahneMetniSec(metin, sira, plan.length)}`,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        },
+      ]);
+      const [sahne] = sahneleriTemizle([{ baslik: p.baslik, ...jsonCikar<Record<string, unknown>>(text) }]);
+      if (!sahne) return Response.json({ hata: "Bu sahne üretilemedi." }, { status: 422 });
+      return Response.json({ sahne: { ...sahne, asama: p.asama } });
     }
 
     if (govde.mode === "soru") {
