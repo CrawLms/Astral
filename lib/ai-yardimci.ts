@@ -229,10 +229,44 @@ export async function sohbetTamamla(
   messages: SohbetMesaji[],
   sonTarih = Date.now() + ISTEK_BUTCESI_MS,
 ): Promise<string> {
+  const zincir = [model, ...AI_AYARLARI.yedekModeller.filter((m) => m !== model)];
+  let sonHata: unknown;
+  for (let i = 0; i < zincir.length; i++) {
+    const aday = zincir[i];
+    const sonAday = i === zincir.length - 1;
+    const simdi = Date.now();
+    // Yakın zamanda "yok/erişilemiyor" diyen model her istekte yeniden denenmez; yalnızca son seçenek her zaman denenir.
+    if (!sonAday && (kullanilamayanModeller.get(aday) ?? 0) > simdi) continue;
+    try {
+      // Yedek varsa ilk modelde tek deneme yapılır; böylece bütçe yedek modele geçmeden tükenmez.
+      return await modelleTamamla(aday, messages, sonTarih, sonAday ? DUSUNME_SINIRLARI.length : 1);
+    } catch (hata) {
+      sonHata = hata;
+      // Bölge engeli tüm modeller için aynıdır; yedeğe geçmek bir şey değiştirmez.
+      if (sonAday || bolgeHatasiMi(hata) || sonTarih - Date.now() <= 5_000) throw hata;
+      if (modelYokMu(hata)) kullanilamayanModeller.set(aday, Date.now() + MODEL_ENGEL_SURESI_MS);
+      console.error(`[tahta] "${aday}" başarısız, "${zincir[i + 1]}" modeline geçiliyor:`, hata instanceof Error ? hata.message : hata);
+    }
+  }
+  throw sonHata ?? yavasHatasi();
+}
+
+const MODEL_ENGEL_SURESI_MS = 5 * 60_000;
+const kullanilamayanModeller = new Map<string, number>();
+const bolgeHatasiMi = (hata: unknown) => hata instanceof AiHatasi && hata.status === 403 && /bölgede/.test(hata.message);
+const modelYokMu = (hata: unknown) =>
+  hata instanceof AiHatasi && (hata.status === 404 || hata.status === 400 || (hata.status === 403 && !bolgeHatasiMi(hata)));
+
+async function modelleTamamla(
+  model: string,
+  messages: SohbetMesaji[],
+  sonTarih: number,
+  azamiDeneme: number,
+): Promise<string> {
   const kalanButce = () => sonTarih - Date.now();
   let kademe = 0;
   let sonHata: unknown;
-  for (let deneme = 1; deneme <= DUSUNME_SINIRLARI.length; deneme++) {
+  for (let deneme = 1; deneme <= azamiDeneme; deneme++) {
     const kalan = kalanButce();
     if (kalan <= 5_000) break;
     const sinir = DUSUNME_SINIRLARI[kademe];
@@ -241,11 +275,11 @@ export async function sohbetTamamla(
       return await tekIstek(model, messages, sinir, Math.min(ZAMAN_ASIMI_MS, kalan));
     } catch (hata) {
       sonHata = hata;
-      if (!geciciHataMi(hata) || deneme === DUSUNME_SINIRLARI.length) break;
+      if (!geciciHataMi(hata) || deneme === azamiDeneme) break;
       // Yeniden denemeden önce bekleme payı da bütçeden düşülür; yetmezse hiç denenmez.
       if (kalanButce() <= 5_000 + 1000 * deneme) break;
       if (hata instanceof DusunceTavaniHatasi) kademe = Math.min(kademe + 1, DUSUNME_SINIRLARI.length - 1);
-      console.error(`[tahta] Yapay zekâ hatası (deneme ${deneme}/${DUSUNME_SINIRLARI.length}), yeniden deneniyor:`, hata instanceof Error ? hata.message : hata);
+      console.error(`[tahta] Yapay zekâ hatası (${model}, deneme ${deneme}/${azamiDeneme}), yeniden deneniyor:`, hata instanceof Error ? hata.message : hata);
       await new Promise((r) => setTimeout(r, 1000 * deneme));
     }
   }
