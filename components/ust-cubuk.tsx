@@ -18,6 +18,8 @@ import {
   Volume2,
   VolumeX,
   X,
+  ImageOff,
+  Image as ImageIcon,
 } from "lucide-react";
 
 type Props = {
@@ -45,6 +47,8 @@ type Props = {
   onGeri: () => void;
   onIleri: () => void;
   onSes: () => void;
+  gorselsiz: boolean;
+  onGorselsiz: () => void;
   onTemizle: () => void;
 };
 
@@ -166,6 +170,19 @@ export function UstCubuk(p: Props) {
       </div>
 
       <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden />
+      <button
+        type="button"
+        onClick={p.onGorselsiz}
+        aria-pressed={p.gorselsiz}
+        title={p.gorselsiz ? "Görselsiz mod açık: model görselleri kendisi çizer" : "Görselsiz mod: resim üretici yerine model kendisi çizsin"}
+        className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
+          p.gorselsiz ? "bg-primary text-primary-foreground shadow-sm hover:opacity-90" : "text-foreground hover:bg-muted"
+        }`}
+      >
+        {p.gorselsiz ? <ImageOff className="size-4" aria-hidden /> : <ImageIcon className="size-4" aria-hidden />}
+        <span className="hidden sm:inline">Görselsiz mod</span>
+        <span className="sr-only sm:hidden">Görselsiz mod</span>
+      </button>
       <AracButonu etiket={p.sesAcik ? "Sesi kapat" : "Sesi aç"} onClick={p.onSes} className="hidden sm:flex">
         {p.sesAcik ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
       </AracButonu>

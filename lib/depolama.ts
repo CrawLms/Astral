@@ -20,6 +20,7 @@ export const ANAHTARLAR = {
   ders: "ders",
   tahta: "tahta",
   tema: "tema",
+  gorselsiz: "gorselsiz",
 } as const;
 
 let depo: UseStore | null = null;

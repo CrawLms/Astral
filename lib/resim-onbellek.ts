@@ -50,7 +50,13 @@ async function yukle(tarif: string): Promise<string | null> {
 
 // Aynı tarif için tek istek: bellek içi Promise önbelleği + kalıcı IndexedDB önbelleği. Başarısız istekler önbellekten
 // çıkarılır ki sonraki gösterimde yeniden denensin.
+let gorselsizMod = false;
+export const gorselsizModuAyarla = (acik: boolean) => {
+  gorselsizMod = acik;
+};
+
 export function resimAl(tarif: string): Promise<string | null> {
+  if (gorselsizMod) return Promise.resolve(null);
   let s = bellek.get(tarif);
   if (!s) {
     s = yukle(tarif).then((sonuc) => {
