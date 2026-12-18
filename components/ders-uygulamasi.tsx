@@ -16,7 +16,7 @@ import { ANAHTARLAR, oku, sil, yaz } from "@/lib/depolama";
 import type { HazirGorsel } from "@/lib/gorsel-donustur";
 import { apiYanitiOku, baglantiHatasi } from "@/lib/api-yaniti";
 import { birlesikGorselAl } from "@/lib/ogretmen-cizim";
-import { resimleriOnYukle } from "@/lib/resim-onbellek";
+import { gorselsizModuAyarla, resimleriOnYukle } from "@/lib/resim-onbellek";
 import { tahtaFontlariniHazirla } from "@/lib/el-yazisi";
 import { GorevKarti, SahneCizelgesi } from "./sahne-cizelgesi";
 import { BosTahtaIpucu, TahtaYukleniyor } from "./tahta-ipuclari";
@@ -63,6 +63,7 @@ export default function DersUygulamasi() {
   const katmanRef = useRef<SVGSVGElement | null>(null);
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const aktifSiraRef = useRef(0);
+  const [gorselsiz, setGorselsiz] = useState(false);
   useSabitTahta(api, aktifSiraRef);
   const [seviye, setSeviye] = useState<Seviye>("lise");
   const [gorevSonuc, setGorevSonuc] = useState<{ dogru: boolean; metin: string } | null>(null);
@@ -117,7 +118,7 @@ export default function DersUygulamasi() {
       oku<Tema | null>(ANAHTARLAR.tema, null).then((t) => {
         if (!iptal && t) setTema(t);
       });
-      const [u, a, s, k, ses, h, mod, ders, os] = await Promise.all([
+      const [u, a, s, k, ses, h, mod, ders, os, gs] = await Promise.all([
         oku<Unite[]>(ANAHTARLAR.uniteler, []),
         oku<string | null>(ANAHTARLAR.aktifUnite, null),
         oku<SayfaMetni[]>(ANAHTARLAR.sayfalar, []),
@@ -127,6 +128,7 @@ export default function DersUygulamasi() {
         oku<OgretmenModu>(ANAHTARLAR.mod, "anlatim"),
         oku<KayitliDers | null>(ANAHTARLAR.ders, null),
         oku<string>(ANAHTARLAR.ogretmenSesi, VARSAYILAN_SES),
+        oku<boolean>(ANAHTARLAR.gorselsiz, false),
       ]);
       if (iptal) return;
       // Eski sürümler kitabı sayfa aralıklarına göre onlarca üniteye bölüyordu; bu planlar 6 aşamalı yapıya uymaz, kitap yeniden yüklenmeli.
@@ -139,6 +141,8 @@ export default function DersUygulamasi() {
       setHiz(h);
       setOgretmenSesi(ogretmenSesiSec(os));
       setOgretmenModu(mod);
+      setGorselsiz(gs);
+      gorselsizModuAyarla(gs);
       if (ders?.sahneler?.length && ders.sahneler.every(sahneGecerliMi)) {
         setKonu(ders.konu);
         setKonuMetni(ders.metin);
@@ -158,6 +162,10 @@ export default function DersUygulamasi() {
   useEffect(() => {
     if (hazir) yaz(ANAHTARLAR.aktifUnite, aktifUniteId);
   }, [hazir, aktifUniteId]);
+  useEffect(() => {
+    gorselsizModuAyarla(gorselsiz);
+    if (hazir) yaz(ANAHTARLAR.gorselsiz, gorselsiz);
+  }, [hazir, gorselsiz]);
   useEffect(() => {
     if (hazir) yaz(ANAHTARLAR.ses, sesAcik);
   }, [hazir, sesAcik]);
@@ -204,7 +212,7 @@ export default function DersUygulamasi() {
       );
       oynatici.duraklat();
       oynatici.dahaGeliyor(false);
-      const ortak = { ogretmenModu, seviye, ders: yeniKonu.ders, baslik: yeniKonu.baslik, altKonular, metin };
+      const ortak = { gorselsiz, ogretmenModu, seviye, ders: yeniKonu.ders, baslik: yeniKonu.baslik, altKonular, metin };
       const gecerli = () => nesil === anlatimNesliRef.current;
       try {
         type Plan = Extract<DersPlaniYaniti, { plan: unknown }>["plan"];
@@ -316,7 +324,7 @@ export default function DersUygulamasi() {
         if (gecerli()) setYukleniyor(null);
       }
     },
-    [ogretmenModu, seviye, oynatici],
+    [gorselsiz, ogretmenModu, seviye, oynatici],
   );
 
   const uniteyiAnlat = useCallback(
@@ -380,6 +388,7 @@ export default function DersUygulamasi() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             mode: "soru",
+            gorselsiz,
             ogretmenModu,
             seviye,
             ders: konu?.ders,
@@ -429,7 +438,7 @@ export default function DersUygulamasi() {
         const yanit = await fetch("/api/tahta", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "ozel_cizim", seviye, ders: konu?.ders, uniteBaslik: konu?.baslik, tarif }),
+          body: JSON.stringify({ mode: "ozel_cizim", gorselsiz, seviye, ders: konu?.ders, uniteBaslik: konu?.baslik, tarif }),
         });
         const veri = await apiYanitiOku<SoruYaniti>(yanit, "Çizim");
         if ("hata" in veri) {
@@ -568,6 +577,8 @@ export default function DersUygulamasi() {
           onGeri={() => oynatici.saniyeAtla(-5)}
           onIleri={() => oynatici.saniyeAtla(5)}
           onSes={() => setSesAcik((s) => !s)}
+          gorselsiz={gorselsiz}
+          onGorselsiz={() => setGorselsiz((g) => !g)}
           onTemizle={oynatici.tahtayiTemizle}
         />
         <SahneCizelgesi sahneler={oynatici.sahneler} aktif={oynatici.aktif} onSec={oynatici.sahneyeGit} />

@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { AI_AYARLARI } from "@/config/ai-config";
 
 export const VARSAYILAN_MODEL: string = AI_AYARLARI.varsayilanModel;
@@ -232,11 +233,23 @@ const DUSUNME_SINIRLARI = [10_000, 4_000, 2_000];
 // Geçici sağlayıcı hatalarında (tavana çarpma, zaman aşımı, 502/503, aşırı yük) otomatik yeniden dener.
 // Toplam süre `istekButcesiMs` ile sınırlıdır: platform rotayı `maxDuration` sonunda kesmeden önce burada durulur,
 // böylece istemci yarım JSON yerine anlaşılır bir hata alır ve kalan bütçe varken yeniden denemek boşa gitmez.
+// Görselsiz modda isteğin yaşam döngüsü boyunca açık kalır; böylece her prompt'a tek noktadan talimat eklenir.
+export const gorselsizBaglami = new AsyncLocalStorage<boolean>();
+
+const GORSELSIZ_TALIMATI = `
+
+GÖRSELSİZ MOD (ÇOK ÖNEMLİ, yukarıdaki tüm kuralların önüne geçer): Dış resim üretici KAPALI. "illustrasyon_resim" bloğunu ve "resimTarifi" alanını ASLA kullanma. Somut nesne, mekân, canlı, kesit, olay veya düzenek görselleştirmen gerekirse resmi KENDİN çiz: "geometri_ve_diyagram" bloğu (viewBox='0 0 800 460', tek tırnak) içine kendi SVG'ni yaz. Bu modda SVG sınırı gevşetilmiştir: 30-50 ögeye kadar path, circle, ellipse, rect, line, polyline, polygon, text, g kullanabilirsin (script, image, foreignObject, on* YASAK); belirgin siyah kontur, sade düz pastel dolgu, okunaklı Türkçe etiket yaz. Kesin yapısal bloklar (harita, grafik, geometri, akış şeması, tablo, zaman çizelgesi, hazir_sahne, fen düzeneği) uygunsa onları tercih et. Ders anlatımında sahnelerde görsel eksik kalmasın.`;
+
 export async function sohbetTamamla(
   model: string,
-  messages: SohbetMesaji[],
+  mesajlar: SohbetMesaji[],
   sonTarih = Date.now() + ISTEK_BUTCESI_MS,
 ): Promise<string> {
+  const messages: SohbetMesaji[] = gorselsizBaglami.getStore()
+    ? mesajlar.map((m) =>
+        m.role === "system" && typeof m.content === "string" ? { ...m, content: m.content + GORSELSIZ_TALIMATI } : m,
+      )
+    : mesajlar;
   const zincir = [model, ...AI_AYARLARI.yedekModeller.filter((m) => m !== model)];
   let sonHata: unknown;
   for (let i = 0; i < zincir.length; i++) {
