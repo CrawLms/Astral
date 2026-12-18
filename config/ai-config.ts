@@ -1,12 +1,11 @@
 import "server-only";
 
 export const AI_AYARLARI = {
-  baseUrl: "https://sub.omniai.cc/v1",
-  varsayilanModel: "gpt-6.1-sol",
-  yedekModeller: [] as readonly string[],
-  // FLUX.2 [klein] 9B: Workers AI'daki en iyi istem takibi ve çizim kalitesi; çok parçalı (multipart) istek ister.
-  gorselModel: "@cf/black-forest-labs/flux-2-klein-9b",
-  yedekGorselModel: "@cf/black-forest-labs/flux-1-schnell",
+  baseUrl: "https://gateway.hexide.fun/v1",
+  varsayilanModel: "claude-sonnet-5-5",
+  yedekModeller: ["gpt-6.2-sol"] as readonly string[],
+  gorselModel: "gpt-image-2.5-flare",
+  yedekGorselModel: "gpt-image-2.5-flare",
   compat: {
     // Sağlayıcı akışı 46 dakika açık tutabiliyor ama barındırma platformu rota için en fazla `maxDuration` (300 sn)
     // izin veriyor: süre dolunca bağlantı kesiliyor, istemci yarım bir JSON alıp "Sunucuya ulaşılamadı" görüyordu.
