@@ -108,7 +108,7 @@ export type SohbetMesaji = {
   content: string | IcerikParcasi[];
 };
 
-const GECICI_HATA_KODLARI = new Set([408, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529]);
+const GECICI_HATA_KODLARI = new Set([408, 425, 500, 502, 503, 504, 520, 522, 524, 529]);
 const geciciHataMi = (hata: unknown) =>
   hata instanceof AiHatasi && (GECICI_HATA_KODLARI.has(hata.status) || /timed? ?out|zaman aşımı|overloaded|bağlanılamadı/i.test(hata.message));
 
@@ -263,6 +263,8 @@ export async function sohbetTamamla(
       return await modelleTamamla(aday, messages, sonTarih, sonAday ? DUSUNME_SINIRLARI.length : 1);
     } catch (hata) {
       sonHata = hata;
+      // 429 kotaya/istek sınırına işaret edebilir; yeniden deneme veya yedek model aynı limiti zorlar.
+      if (hata instanceof AiHatasi && hata.status === 429) throw hata;
       // Bölge engeli tüm modeller için aynıdır; yedeğe geçmek bir şey değiştirmez.
       if (sonAday || bolgeHatasiMi(hata) || sonTarih - Date.now() <= 5_000) throw hata;
       if (modelYokMu(hata)) kullanilamayanModeller.set(aday, Date.now() + MODEL_ENGEL_SURESI_MS);
