@@ -1881,7 +1881,7 @@ async function tahtaIstegi(req: Request): Promise<Response> {
         sahneler = sahneleriTemizle(jsonCikar<{ sahneler?: unknown }>(text).sahneler);
       } catch (hata) {
         // Anahtar/model/kota hatasında kademeli üretim de aynı duvara çarpar; zaman kaybetmeden hatayı ilet.
-        if (hata instanceof AiHatasi && [401, 403, 404].includes(hata.status)) throw hata;
+        if (hata instanceof AiHatasi && [401, 403, 404, 429].includes(hata.status)) throw hata;
         console.error("[tahta] Tek istekli anlatım başarısız, kademeli üretim denenecek:", hata instanceof Error ? hata.message : hata);
       }
 
@@ -1895,7 +1895,7 @@ async function tahtaIstegi(req: Request): Promise<Response> {
             bitis,
           );
         } catch (hata) {
-          if (hata instanceof AiHatasi && [401, 403, 404].includes(hata.status)) throw hata;
+          if (hata instanceof AiHatasi && [401, 403, 404, 429].includes(hata.status)) throw hata;
           console.error("[tahta] Kademeli anlatım başarısız:", hata instanceof Error ? hata.message : hata);
         }
       }
