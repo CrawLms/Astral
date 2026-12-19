@@ -1,4 +1,4 @@
-import { AiHatasi, ISTEK_BUTCESI_MS, hataYaniti, jsonCikar, VARSAYILAN_MODEL, sohbetTamamla, type SohbetMesaji } from "@/lib/ai-yardimci";
+import { AiHatasi, ISTEK_BUTCESI_MS, gorselsizBaglami, hataYaniti, jsonCikar, VARSAYILAN_MODEL, sohbetTamamla, type SohbetMesaji } from "@/lib/ai-yardimci";
 import { duzYaziyaCevir, latexKacisOnar } from "@/lib/metin-temizle";
 import { dersNotu } from "@/lib/ders-rehberi";
 import { dersAdiTemizle } from "@/lib/dersler";
@@ -1354,7 +1354,8 @@ function aksiyonTemizle(ham: Record<string, unknown>): Aksiyon | undefined {
     case "hazir_sahne":
       return hazirSahneTemizle(h, gorsel);
     case "illustrasyon_resim":
-      return illustrasyonResimTemizle(h, gorsel);
+      // Görselsiz modda model resim isteyemez; bu blok atlanır, Cloudflare'e hiç istek gitmez.
+      return gorselsizBaglami.getStore() ? undefined : illustrasyonResimTemizle(h, gorsel);
     case "geometri_ve_diyagram": {
       const svg = svgTemizle(h.svg);
       return svg ? { tip: "geometri_ve_diyagram", gorsel, svg } : undefined;
@@ -1844,6 +1845,7 @@ async function tahtaIstegi(req: Request): Promise<Response> {
     return Response.json({ hata: "Geçersiz istek gövdesi." }, { status: 400 });
   }
 
+  gorselsizBaglami.enterWith((govde as { gorselsiz?: unknown }).gorselsiz === true);
   const model = VARSAYILAN_MODEL;
 
   try {
